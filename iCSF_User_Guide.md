@@ -89,93 +89,181 @@ The tuning function requires a data frame containing `Y`, `D`, and `W`. In Secti
 
 ### 3.2 Time horizon and sample requirements
 
-The example uses `horizon = 60` with follow-up measured in months. Keep this horizon consistent throughout variable selection, tuning, and fitting.
+The example uses `horizon = 730` with follow-up measured in days (could be in months or years; it must use the same time unit as your outcome variable Y). Keep this horizon consistent throughout variable selection, tuning, and fitting.
 
-The sample must support the chosen number of cross-validation folds and forest fitting. Each training set should contain sufficient observations from both treatment arms and sufficient observed events. The denominator search interval for tuning is `[4, n]`, so this search cannot be used with fewer than four observations. This lower bound is not a sample size recommendation for an actual analysis.
+The sample must support the chosen number of cross-validation folds and forest fitting. Each training set should contain sufficient observations from both treatment arms and sufficient observed events. 
 
 Section 4 distinguishes parameter requirements from recommendations. Practical limits also depend on sample size and computing resources.
 
 ## 4. Data Analysis Walkthrough
 
-The real-data example uses `dta_baseline_egfr40.Rdata`: 28,547 observations with follow-up in months and `horizon = 60`. All results below refer to this dataset.
+The real-world data example uses `HHF_SGLTvGLP_iCFCV.RData`: 16,270 observations with follow-up in days and `horizon = 730`. All results below refer to this dataset.
 
 | Step | Objects produced | Results and use in this example |
 |---|---|---|
-| Prepare the analysis data | `hte_data`, `X`, `Y`, `D`, `W` | Encode 43 selected variables into 56 covariate columns and define time, event, and treatment inputs. |
-| Select covariates | `raw_key`, `selected_f.idx` | Retain 13 covariates for minimum node size tuning. |
+| Prepare the analysis data | `hte_data`, `X`, `Y`, `D`, `W` | 99 variables in X and 3 variables for time (Y), event (D), and treatment (W) inputs. |
+| Select covariates | `raw_key`, `selected_f.idx` | Retain 30 covariates for running causal survival forest. |
 | Tune the minimum node size | `leafsize_tuned` | Obtain tuning results for D2–D5. |
-| Extract the denominators | `denominator` | Pass the four values, 20, 36, 50, and 79, to the main fit. |
+| Extract the denominators | `denominator` | Pass the four values, 25, 45, 70, and 95, to the main fit. |
 | Fit iCSF | `iCSF_fit` | Select four rules from D4 and return stability measures and diagnostic plots. |
 
 Section 5 presents the results, including diagnostic plots and the TOC curve.
 
 ### 4.1 Prepare the real-data example
 
-Load `dta_baseline_egfr40.Rdata` to obtain `dta_baseline`, with 28,547 rows and 225 columns. Use `dplyr` and `fastDummies` to prepare the four inputs defined in Section 3.
+Load `HHF_SGLTvGLP_iCFCV.RData` to obtain `dta_baseline`, with 28,547 rows and 225 columns.
 
 **Select the covariates**
 
 `hte_data` holds the analysis data. The character vector `x_adjusted_var_t0` specifies the 43 input fields, whose names must exist in `hte_data`.
 
 ```r
-hte_data <- dta_baseline
 
-x_adjusted_var_t0 <- 
-    c(
-        'age', 
-        # 'age_cat', 
-        'female', 
-        ## lab teat
-        'cov_hba1c_t0', 
-        # 'cov_hba1c_perc_t0', 
-        'cov_eGFR_t0', 
-        # 'cov_eGFR_cat_t0', 
-        'cov_UACR_t0',
-        # 'cov_albuminuria_cat_t0',
-        'cov_eGFR_decline_rate', 
-        'cov_UACR_log_decline_rate',
-        ## comorbidities
-        'cov_diabetes_duration',
-        'cov_diabetic_nephropathy_t0', 
-        'cov_diabetic_retinopathy_cataract_t0', 
-        'cov_diabetic_neuropathy_t0',
-        'cov_hypertension_t0',  
-        'cov_ischemic_heart_disease_t0',
-        'cov_HF_and_cardiomyopathy1_t0', 
-        'cov_peripheral_vascular_disease_t0', 
-        'cov_cerebrovascular_disease_t0',
-        'cov_COPD_t0', 
-        'cov_other_renal_disease_t0', 
-        'cov_cancer_t0',
-        'cov_liver_disease_t0', 
-        'cov_obesity_t0',
-        ## use of medications
-        'cov_RASi_t0', 
-        'cov_diuretics',
-        'cov_CCB_t0', 
-        'cov_MRA_t0', 
-        'cov_beta_blocker_t0', 
-        'cov_nitrate_t0', 
-        'cov_platelet_inhibitor_t0', 
-        'cov_anticoagulant_t0', 
-        'cov_lipid_lowering_drug_t0', 
-        'cov_beta2_agonist_inhalant_t0', 
-        'cov_anticholinergic_inhalant_t0', 
-        'cov_glucocorticoid_t0', 
-        'cov_NSAID_t0', 
-        ## medications for diabetes
-        'cov_metformin_t0', 
-        'cov_sulfonylurea_t0', 
-        'cov_SGLT2_inhibitor_t0', 
-        'cov_insulin_t0', 
-        'cov_other_antidiabetic_t0', 
-        ## healthcare utilizations
-        'cov_number_of_medications_t0', 
-        # 'cov_number_of_medications_cat_t0', 
-        'cov_inhospital_utilization_t0', 
-        'cov_outpatient_utilization_t0',
-        'calendar_year'
-    )
+load("HHF_SGLTvGLP_iCFCV.RData")
+
+Train1 <<-  hfp_2yr_all_sgltvglp %>% 
+  dplyr::filter(IndexDate >= 10359 & # & 1/2/2013   
+      FillDate2 <= (21914-365*2) & #& #31DEC2019 due to limited sample size
+      is.na(FillDate2)==F &
+      excludeFlag_preFill2Initiator ==0 &
+      excludeFlag_sameDayInitiator==0 &
+      excludeFlag_prevalentUser==0 
+  ) %>%
+  dplyr::mutate(   HHF   = ifelse( is.nan( hfprimary_date) != T & #has event date
+                                     hfprimary_date >= FillDate2, #event date is later than Filldate2
+                                   1, 0),
+                   failure.time = ifelse(is.nan(hfprimary_date)==T,
+                                         pmin(censorDate_ITT,21184) - FillDate2,
+                                         pmin(censorDate_ITT, hfprimary_date, FillDate2 + 365*2) - FillDate2),
+                   death.time   =ifelse( is.nan( death_dt) == T, FillDate2+ 365*2, death_dt),
+                   
+                   censor.time= pmin(censorDate_ITT, 21184),
+                   
+                   age = as.numeric( cut(age, c(65,70,75,80,85,Inf) ,
+                                         labels=c("65<age<=70 ","70<age<=75","75<age<=80","80<age<=85", "age>85")
+                   )
+                   ),
+                   D= ifelse( is.na(as.integer(hfprimary_date <= censor.time)), 0, as.integer(hfprimary_date <= censor.time) ),
+                   Y = pmin(failure.time, censor.time)
+  ) #%>% #defined in the beginning of analysis_MACE SAS macro
+table(Train1$hfprimary_date,useNA = "always")
+table(Train1$D,useNA = "always")  
+
+table(Train1$failure.time,useNA = "always")  
+
+Train <- Train1 %>% dplyr::rename(W=SGLT) %>%
+  mutate( #pmin(hfprimary_date, abenddt, death_dt, FillDate2+365*2)-FillDate2+1,
+    #D = ifelse(HHF == 1 & (
+    #  # Case 1: death_dt is NaN and the primary HF date is within FillDate2 + 730 days or censorDate_ITT
+    #  ( is.nan(death_dt) & hfprimary_date <= pmin(FillDate2 + 730, censorDate_ITT)) |
+    #    # Case 2: death_dt is not NaN and the primary HF date is within FillDate2 + 730 days, censorDate_ITT, or death_dt
+    #  !is.nan(death_dt) & hfprimary_date <= pmin(FillDate2 + 730, censorDate_ITT, death_dt)),
+    #   1, 
+    #   0 
+    #   ) 
+  ) %>% 
+  dplyr::select(#,numfill,lastFillDT,discontDate, startEnrol, endPartD, abenddt,censorDate_ITT,dob,numClaims_index,SMR,
+    W,Y, D, #failure.time, censor.time,
+    age, #agesq 
+    race2, 
+    sex, #/*bl_lics2*/ 
+    #bl_lics,
+    #/*DM severity/complication*/
+    bl_DIABRETINOPATHY,  bl_NEPHROPATHY,  bl_NEUROPATHY,   bl_DIABCOMPLICATIONS,
+    ###############
+    bl_nodrugs,  bl_HYPERGLYCEMIA, #added 4/9/2022
+    ###############  
+    baselinecvd,
+    baselinechf,
+    bl_HYPOGLYCEMIA, 
+    bl_FOOTULCER,
+    bl_angina2,   
+    bl_mi2,
+    bl_INTERVENTION, 
+    bl_atherosclerosis2, 
+    bl_ischemichtdz2, 
+    bl_cerebrovasculardz2, 
+    bl_cardiomyopathy2, 
+    bl_chf2, 
+    bl_pvdnew,
+    bl_AF,
+    bl_ARRHYTHMIA,
+    bl_CARDIACARREST, 
+    bl_DEFIBRILLATOR,
+    #/*Comorbid conditions*/
+    bl_ANEMIA,
+    bl_ALCOHOL, 
+    bl_ASTHMA,
+    bl_BRAININJ,
+    bl_CANCER,  
+    bl_CHRLUNG, 
+    bl_CKD,  
+    bl_COAGULOPATHY, 
+    bl_CONNECTIVE, 
+    bl_DEMENTIA, 
+    bl_DEFANEMIA, 
+    bl_DEPRESSION, 
+    bl_DIFFWALK,
+    bl_DYSLIPIDEMIA, 
+    bl_hypothyroidism, #bl_hypothyroidism, 
+    bl_EDEMA, 
+    bl_ELECTROLYTES, 
+    bl_HIV, 
+    bl_HEMATOLOGICAL, 
+    bl_HYPERTENSION,
+    bl_HYPOTENSION,
+    bl_IMMUNE, 
+    bl_METABOLIC, 
+    bl_METASTATICCA,
+    bl_MILDLIVER, 
+    bl_MODLIVER, 
+    bl_NUTRITIONAL, 
+    bl_NERVOUS, 
+    bl_PARAPLEGIA, 
+    bl_PARKINSON,   
+    bl_PNEUMONIA, 
+    bl_PSYCHOSIS, 
+    bl_PULCIRC,  
+    bl_REHABILITATION, 
+    bl_RENAL, 
+    bl_RHEUMATIC, 
+    bl_smokingfinal, 
+    bl_THROMBOEMBOLISM, 
+    bl_VULVULAR, 
+    bl_WTLOSS, 
+    #durable medical equipment clims*/
+    bl_AMBULANCE, 
+    bl_HOSPITALBED, 
+    bl_OXYGEN, 
+    bl_WHEELCHAIR,  
+    #History of medications use*/ 
+    bl_METFORMIN,
+    bl_SAINSULIN, 
+    bl_LAI, 
+    bl_TZD, 
+    bl_MEGLITINIDE, 
+    bl_SULF, 
+    bl_DPP, 
+    bl_IMMUNOSUPPRESSIVE,
+    bl_STEROIDS,
+    bl_ACEI, 
+    bl_ARB, 
+    bl_CCB, 
+    bl_BB, 
+    bl_NSAIDS, 
+    bl_ASPIRIN, 
+    bl_ORALCONTRAC, 
+    bl_ESTROGEN, 
+    bl_LOOP, 
+    bl_OTHERDIURETICS, 
+    bl_STATIN,
+    #measures of healthcare utilization*/ 
+    #12/28/2022 remove health care utilization for easier explanation
+    bl_HBA1C,  bl_FLUSHOT , bl_LIPIDTEST,  bl_HOSP, bl_HOSPDAYS,bl_ED,bl_ERDM,bl_outpt, bl_outptdm#added 4/9/2022
+  ) %>% 
+  as.data.frame.matrix() %>%
+  mutate(sex=as.numeric(sex)) 
+
 ```
 
 The fields cover demographics, laboratory measurements, medical history, medication use, healthcare utilization, and calendar year.
