@@ -101,7 +101,7 @@ The real-world data example uses `HHF_SGLTvGLP_iCFCV.RData`: 16,270 observations
 
 | Step | Objects produced | Results and use in this example |
 |---|---|---|
-| Prepare the analysis data | `hte_data`, `X`, `Y`, `D`, `W` | 99 variables in X and 3 variables for time (Y), event (D), and treatment (W) inputs. |
+| Prepare the analysis data | real-world data, `X`, `Y`, `D`, `W` | 99 variables in X and 3 variables for time (Y), event (D), and treatment (W) inputs. |
 | Select covariates | `raw_key`, `selected_f.idx` | Retain 30 covariates for running causal survival forest. |
 | Tune the minimum node size | `leafsize_tuned` | Obtain tuning results for D2–D5. |
 | Extract the denominators | `denominator` | Pass the four values, 25, 45, 70, and 95, to the main fit. |
@@ -111,11 +111,17 @@ Section 5 presents the results, including diagnostic plots and the TOC curve.
 
 ### 4.1 Prepare the real-data example
 
-Load `HHF_SGLTvGLP_iCFCV.RData` to obtain `dta_baseline`, with 28,547 rows and 225 columns.
+Load `HHF_SGLTvGLP_iCFCV.RData` data.
 
-**Select the covariates**
+**Calculate follow-up time**
 
-`hte_data` holds the analysis data. The character vector `x_adjusted_var_t0` specifies the 43 input fields, whose names must exist in `hte_data`.
+| Field or operation | Type | Description |
+|---|---|---|
+| `censorDate_ITT` | Dates | censoring date in intention-to-treat analysis. |
+| `failure.time` | event time | A vector of event times to fit the survival curves at. |
+| `death.time` | death time | A vector of death times. |
+| `censor.time` | censor time | time patients were censored. |
+
 
 ```r
 
@@ -123,7 +129,8 @@ load("HHF_SGLTvGLP_iCFCV.RData")
 
 Train1 <<-  hfp_2yr_all_sgltvglp %>% 
   dplyr::filter(IndexDate >= 10359 & # & 1/2/2013   
-      FillDate2 <= (21914-365*2) & # require patients to enter cohort >= 365*2 days before the end of the study 31DEC2019 to assess 2-year risk difference
+      FillDate2 <= (21914-365*2) & # require entering cohort >= 2-year before the end of the study 31DEC2019 to assess 2-year risk difference
+      #applying exclusion criteria
       is.na(FillDate2)==F &
       excludeFlag_preFill2Initiator ==0 &
       excludeFlag_sameDayInitiator==0 &
@@ -138,11 +145,11 @@ HHF = ifelse( is.nan( hfprimary_date) != T & #has event date
                                pmin(censorDate_ITT,21184) - FillDate2,
                                pmin(censorDate_ITT, hfprimary_date, FillDate2 + 365*2) - FillDate2),
      death.time   =ifelse( is.nan( death_dt) == T, FillDate2+ 365*2, death_dt),                   
-     censor.time= pmin(censorDate_ITT, 21184),                   
+     censor.time= pmin(censorDate_ITT, 21184),# require entering cohort >= 2-year before the end of the study 31DEC2019 to assess 2-year risk difference                   
      age = as.numeric( cut(age, c(65,70,75,80,85,Inf) ,
                            labels=c("65<age<=70 ","70<age<=75","75<age<=80","80<age<=85", "age>85"))),
-     D= ifelse( is.na(as.integer(hfprimary_date <= censor.time)), 0, as.integer(hfprimary_date <= censor.time) ),
-     Y = pmin(failure.time, censor.time)) 
+     D= ifelse( is.na(as.integer(hfprimary_date <= censor.time)), 0, as.integer(hfprimary_date <= censor.time) ),#event indicator
+     Y = pmin(failure.time, censor.time)) #follow-up time
 
 Train <- Train1 %>% dplyr::rename(W=SGLT) %>%
       dplyr::select(W,Y, D,
@@ -172,75 +179,50 @@ Train <- Train1 %>% dplyr::rename(W=SGLT) %>%
   mutate(sex=as.numeric(sex)) 
 ```
 
-The fields cover demographics, laboratory measurements, medical history, medication use, healthcare utilization, and calendar year.
-
-**Calculate follow-up time**
-
-```r
-hte_data <- hte_data %>%
-    mutate(
-        followup = as.numeric(end_date - index_date) / 365.25 * 12
-    )
-```
-
-| Field or operation | Type | Description |
-|---|---|---|
-| `index_date`, `end_date` | Dates | Start and end of follow-up in this example. |
-| `end_date - index_date` | Time difference | Number of days between the start and end dates. |
-| `/ 365.25 * 12` | Numeric operation | Converts days to months, matching the unit used for `horizon = 60`. |
-| `followup` | Numeric column | Stores the resulting observed follow-up time. |
-
 **Construct the model inputs**
 
 ```r
-X <- fastDummies::dummy_cols(hte_data[, c(x_adjusted_var_t0)])
-X <- X[, !colnames(X) %in% c('calendar_year')]
-X <- as.matrix(X)
-str(X)
-Y <- as.numeric(hte_data$followup)
-str(Y)
-D <- hte_data$outcome
-str(D)
-W <- as.numeric(hte_data$exposure)
-str(W)
+vars_forest <<- colnames( Train %>% dplyr::select(-c("Y", "W", "D",))  ) #extract varaible names by index, #excluded IV
+
+X <<- Train[,vars_forest]
+vars_catover2 <<- find_level_over2(X)
+
+Y <<- as.vector( as.numeric( Train[,"Y"] ) )
+table(Y, useNA = "always")
+
+W <<- as.vector( as.numeric( Train[,"W"] ) )
+table(W, useNA = "always")
+
+D1 <<- as.vector( as.numeric( Train[,"D"] ) )
+D=D1
+table(D1, useNA = "always")
 ```
 
 | Object or operation | Input fields in this example | Description |
 |---|---|---|
-| `fastDummies::dummy_cols()` | Fields listed in `x_adjusted_var_t0` | Expands categorical fields into indicator variables. Here, `calendar_year` becomes 14 columns for 2008–2021. |
-| Remove the original `calendar_year` column | `calendar_year` | Retains the year indicators and the other 42 variables, yielding 56 covariate columns. |
-| `X <- as.matrix(X)` | Encoded covariates | Produces a numeric matrix with 28,547 rows and 56 columns. |
-| `Y` | `followup` | Numeric vector of length 28,547, measured in months. |
-| `D` | `outcome` | Event indicator: 1 = event observed; 0 = censored. |
-| `W` | `exposure` | Treatment assignment. This field is already coded numerically as 0/1, so `as.numeric()` preserves its coding. |
-| `str()` | `X`, `Y`, `D`, `W` | Displays object types and structures to check that the inputs were created as intended. |
+| `X` | Encoded covariates | Produces a numeric matrix with 16,270 rows and 99 columns. |
+| `Y` | follow-up | Numeric vector of length 16,270, measured in days. |
+| `D` | outcome | Event indicator: 1 = event observed; 0 = censored. |
+| `W` | exposure | Treatment assignment. This field is already coded numerically as 0/1, so `as.numeric()` preserves its coding. |
 
 **Data preparation results**
 
 | Check | Result in this example |
 |---|---|
-| Dimensions of `X` | 28,547 rows × 56 columns |
+| Dimensions of `X` | 16,270 rows and 99 columns |
 | Missing values in `X` | 0 |
-| `D = 1` / `D = 0` | 1,431 / 27,116 observations |
-| `W = 1` / `W = 0` | 11,772 / 16,775 observations |
-| Median observed follow-up | Approximately 40.38 months |
+| `D = 1` / `D = 0` | 1,527 / 18,809 observations |
+| `W = 1` / `W = 0` | 8,296 / 7,974 observations |
+| Median observed follow-up | 942.5 days |
 
 ### 4.2 Select covariates for tuning
 
 Select covariates using importance scores from an initial forest.
 
 ```r
-set.seed(123)
-raw_key <- GRF_RAW_key(
-    Train_f = cbind(X, Y, D, W),
-    min.split.var = 5,
-    variable_type = "non-hd",
-    hdPctTop = 5,
-    horizon = 60,
-    vars_forest = colnames(X),
-    foresttype = "causal-survival"
-)
-selected_f.idx <- raw_key$selected_f.idx
+csf_raw_key.tr <- GRF_RAW_key(Train, 1, variable_type="non-hd", hdPctTop=0.95, foresttype="causal-survival") 
+
+selected_f.idx <- csf_raw_key.tr$selected_f.idx
 ```
 
 **Arguments**
