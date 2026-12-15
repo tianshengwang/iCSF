@@ -1,8 +1,12 @@
 # iCSF User Guide
 
+**Citation (manuscript under preparation)**
+
+**Wang T, Sverdrup E, Xu Y, Edwards J, Buse J, Kosorok MR, Stürmer T, Cui Y. POSTER. ((A-172)) (A-172) Iterative Causal Survival Forest: A Novel Subgrouping Algorithm for Survival Data Allowing for Censoring. Abstracts of ISPEs 2025, 41st International Conference, 22-26 August 2025, Washington DC. Pharmacoepidemiol Drug Saf. 2025 Aug;34 Suppl 1:e70186. doi: 10.1002/pds.70186. PMID: 40830742.**
+
 ## 1. Introduction
 
-iCSF identifies treatment effect subgroups in right-censored survival data. Subgroup rules use baseline covariates, targeting differences in restricted mean survival time (RMST). Outputs include the rules, stability measures, and diagnostic plots.
+iCSF identifies treatment effect subgroups in right-censored survival data. Subgroup rules use baseline covariates, targeting differences in survival probability (the inverse of cumulative risk difference) or restricted mean survival time (RMST). Outputs include the rules, stability measures, and diagnostic plots.
 
 The workflow is: set up the environment → prepare the data → select covariates → tune the minimum node size → fit iCSF → inspect and save the results. Section 4 provides a step-by-step walkthrough, Section 5 explains the outputs, and Section 6 provides additional details on the algorithm.
 
@@ -10,11 +14,9 @@ The workflow is: set up the environment → prepare the data → select covariat
 
 The diagram pairs each analysis step on the left with the corresponding R calls, settings, or outputs on the right. After loading the packages and core functions, prepare the data, choose the analysis settings, select covariates, and tune D2–D5. Pass the four denominators to `iGRFCV()`, called through the alias `iCSFCV()` in the walkthrough.
 
-The main function handles forest fitting, tree selection, rule construction, cross-validation, and final selection. The illustrated tree structure voting applies when `iterationNo > 1`. Inspect the returned rules, stability measures, and diagnostic plots, check subgroup sizes, coverage, and overlap, then save the fitted object. The optional module at the bottom estimates subgroup RMST effects from fixed rules and evaluation data; it requires a separate call.
+The main function handles forest fitting, tree selection, rule construction, cross-validation, and final selection. The illustrated tree structure voting applies when `iterationNo > 1`. Inspect the returned rules, stability measures, and diagnostic plots, check subgroup sizes, coverage, and overlap, then save the fitted object. The optional module at the bottom estimates the conditional average treatment effect in differences of RMST or cumulative risk.
 
-![iCSF user pipeline: analysis steps and corresponding R calls, settings, and outputs](assets/guide/iCSF_User_Pipeline_With_Functions_EN.png)
-
-<img src = images/iCSF_User_Pipeline_With_Functions_EN.jpg width=1000>
+<img src = images/iCSF_User_Pipeline_With_Functions_EN.jpeg width=1000>
 
 ## 2. Setup
 
@@ -32,7 +34,7 @@ Place the following function files in a separate source directory and set that d
 
 | Purpose | Files |
 |---|---|
-| Forests and candidate trees | `best_tree_CSF.R`, `get_survival_scores.R`, `MinLeafSizeTune.R`, `iGRF_TREE_build.R` |
+| Forests and candidate trees | `best_tree_GRF.R`, `get_survival_scores.R`, `iGRF_TREE_build.R` |
 | Tree structures and rule extraction | `iGRF_PARENT_node.R`, `iGRF_PRE_majority.R`, `iGRF_MAJORITY_VOTE.R` |
 | Subgroup analysis and selection | `iGRF_SUBGROUP_ANALYSIS.R`, `iGRF_SUBGROUP_MODEL.R`, `iGRF_SUBGROUP_DECISION.R` |
 | Main workflow and plotting | `iGRF_SUBGROUP_PIPELINE.R`, `iGRF_CV.R`, `iGRF_GG_toolbox.R` |
@@ -40,18 +42,21 @@ Place the following function files in a separate source directory and set that d
 Run the following code in that directory:
 
 ```r
-r_files <- list.files(".", pattern = "\\.R$", full.names = TRUE)
-invisible(lapply(r_files, source))
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/get_survival_scores.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_CV.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_GG_toolbox.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_MAJORITY_VOTE.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_PARENT_node.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_PRE_majority.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_ANALYSIS.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_DECISION.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_MODEL.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_PIPELINE.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_TREE_build.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/best_tree_GRF.R")
 ```
 
-| Argument or operation | Description |
-|---|---|
-| `"."` | The current working directory. |
-| `pattern` | Selects files whose names end in `.R`. |
-| `full.names = TRUE` | Returns file paths that include the directory. |
-| `lapply(r_files, source)` | Sources the files in sequence, making their function definitions available in the current R session. |
-
-After loading the files, you can call `GRF_RAW_key()`, `MinLeafSizeTune()`, and `iGRFCV()`. Keep the execution scripts `run_iCSFCV_example.R`, `icsf_sim_demo.R`, and `icsf_sim_validate.R` outside this function directory. The effect estimation file `iCSF_final_subgroup_IPTW_RMST.R` also requires separate handling because it defines functions with names that overlap with those in the core files.
+After loading the files, you can call functions such as `GRF_RAW_key()`, `MinLeafSizeTune()`, and `iGRFCV()`, etc. 
 
 ### 2.3 Define the walkthrough entry point
 
