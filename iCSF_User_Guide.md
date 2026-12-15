@@ -123,147 +123,53 @@ load("HHF_SGLTvGLP_iCFCV.RData")
 
 Train1 <<-  hfp_2yr_all_sgltvglp %>% 
   dplyr::filter(IndexDate >= 10359 & # & 1/2/2013   
-      FillDate2 <= (21914-365*2) & #& #31DEC2019 due to limited sample size
+      FillDate2 <= (21914-365*2) & # require patients to enter cohort >= 365*2 days before the end of the study 31DEC2019 to assess 2-year risk difference
       is.na(FillDate2)==F &
       excludeFlag_preFill2Initiator ==0 &
       excludeFlag_sameDayInitiator==0 &
       excludeFlag_prevalentUser==0 
   ) %>%
-  dplyr::mutate(   HHF   = ifelse( is.nan( hfprimary_date) != T & #has event date
-                                     hfprimary_date >= FillDate2, #event date is later than Filldate2
-                                   1, 0),
-                   failure.time = ifelse(is.nan(hfprimary_date)==T,
-                                         pmin(censorDate_ITT,21184) - FillDate2,
-                                         pmin(censorDate_ITT, hfprimary_date, FillDate2 + 365*2) - FillDate2),
-                   death.time   =ifelse( is.nan( death_dt) == T, FillDate2+ 365*2, death_dt),
-                   
-                   censor.time= pmin(censorDate_ITT, 21184),
-                   
-                   age = as.numeric( cut(age, c(65,70,75,80,85,Inf) ,
-                                         labels=c("65<age<=70 ","70<age<=75","75<age<=80","80<age<=85", "age>85")
-                   )
-                   ),
-                   D= ifelse( is.na(as.integer(hfprimary_date <= censor.time)), 0, as.integer(hfprimary_date <= censor.time) ),
-                   Y = pmin(failure.time, censor.time)
-  ) #%>% #defined in the beginning of analysis_MACE SAS macro
-table(Train1$hfprimary_date,useNA = "always")
-table(Train1$D,useNA = "always")  
-
-table(Train1$failure.time,useNA = "always")  
+  dplyr::mutate(
+HHF = ifelse( is.nan( hfprimary_date) != T & #has event date
+                        hfprimary_date >= FillDate2, #event date is later than Filldate2
+                        1, 0),
+      #min(b.abenddt, b.death_dt) as censorDate_ITT
+      failure.time = ifelse(is.nan(hfprimary_date)==T,
+                               pmin(censorDate_ITT,21184) - FillDate2,
+                               pmin(censorDate_ITT, hfprimary_date, FillDate2 + 365*2) - FillDate2),
+     death.time   =ifelse( is.nan( death_dt) == T, FillDate2+ 365*2, death_dt),                   
+     censor.time= pmin(censorDate_ITT, 21184),                   
+     age = as.numeric( cut(age, c(65,70,75,80,85,Inf) ,
+                           labels=c("65<age<=70 ","70<age<=75","75<age<=80","80<age<=85", "age>85"))),
+     D= ifelse( is.na(as.integer(hfprimary_date <= censor.time)), 0, as.integer(hfprimary_date <= censor.time) ),
+     Y = pmin(failure.time, censor.time)) 
 
 Train <- Train1 %>% dplyr::rename(W=SGLT) %>%
-  mutate( #pmin(hfprimary_date, abenddt, death_dt, FillDate2+365*2)-FillDate2+1,
-    #D = ifelse(HHF == 1 & (
-    #  # Case 1: death_dt is NaN and the primary HF date is within FillDate2 + 730 days or censorDate_ITT
-    #  ( is.nan(death_dt) & hfprimary_date <= pmin(FillDate2 + 730, censorDate_ITT)) |
-    #    # Case 2: death_dt is not NaN and the primary HF date is within FillDate2 + 730 days, censorDate_ITT, or death_dt
-    #  !is.nan(death_dt) & hfprimary_date <= pmin(FillDate2 + 730, censorDate_ITT, death_dt)),
-    #   1, 
-    #   0 
-    #   ) 
-  ) %>% 
-  dplyr::select(#,numfill,lastFillDT,discontDate, startEnrol, endPartD, abenddt,censorDate_ITT,dob,numClaims_index,SMR,
-    W,Y, D, #failure.time, censor.time,
-    age, #agesq 
-    race2, 
-    sex, #/*bl_lics2*/ 
-    #bl_lics,
-    #/*DM severity/complication*/
-    bl_DIABRETINOPATHY,  bl_NEPHROPATHY,  bl_NEUROPATHY,   bl_DIABCOMPLICATIONS,
-    ###############
-    bl_nodrugs,  bl_HYPERGLYCEMIA, #added 4/9/2022
-    ###############  
-    baselinecvd,
-    baselinechf,
-    bl_HYPOGLYCEMIA, 
-    bl_FOOTULCER,
-    bl_angina2,   
-    bl_mi2,
-    bl_INTERVENTION, 
-    bl_atherosclerosis2, 
-    bl_ischemichtdz2, 
-    bl_cerebrovasculardz2, 
-    bl_cardiomyopathy2, 
-    bl_chf2, 
-    bl_pvdnew,
-    bl_AF,
-    bl_ARRHYTHMIA,
-    bl_CARDIACARREST, 
-    bl_DEFIBRILLATOR,
-    #/*Comorbid conditions*/
-    bl_ANEMIA,
-    bl_ALCOHOL, 
-    bl_ASTHMA,
-    bl_BRAININJ,
-    bl_CANCER,  
-    bl_CHRLUNG, 
-    bl_CKD,  
-    bl_COAGULOPATHY, 
-    bl_CONNECTIVE, 
-    bl_DEMENTIA, 
-    bl_DEFANEMIA, 
-    bl_DEPRESSION, 
-    bl_DIFFWALK,
-    bl_DYSLIPIDEMIA, 
-    bl_hypothyroidism, #bl_hypothyroidism, 
-    bl_EDEMA, 
-    bl_ELECTROLYTES, 
-    bl_HIV, 
-    bl_HEMATOLOGICAL, 
-    bl_HYPERTENSION,
-    bl_HYPOTENSION,
-    bl_IMMUNE, 
-    bl_METABOLIC, 
-    bl_METASTATICCA,
-    bl_MILDLIVER, 
-    bl_MODLIVER, 
-    bl_NUTRITIONAL, 
-    bl_NERVOUS, 
-    bl_PARAPLEGIA, 
-    bl_PARKINSON,   
-    bl_PNEUMONIA, 
-    bl_PSYCHOSIS, 
-    bl_PULCIRC,  
-    bl_REHABILITATION, 
-    bl_RENAL, 
-    bl_RHEUMATIC, 
-    bl_smokingfinal, 
-    bl_THROMBOEMBOLISM, 
-    bl_VULVULAR, 
-    bl_WTLOSS, 
-    #durable medical equipment clims*/
-    bl_AMBULANCE, 
-    bl_HOSPITALBED, 
-    bl_OXYGEN, 
-    bl_WHEELCHAIR,  
-    #History of medications use*/ 
-    bl_METFORMIN,
-    bl_SAINSULIN, 
-    bl_LAI, 
-    bl_TZD, 
-    bl_MEGLITINIDE, 
-    bl_SULF, 
-    bl_DPP, 
-    bl_IMMUNOSUPPRESSIVE,
-    bl_STEROIDS,
-    bl_ACEI, 
-    bl_ARB, 
-    bl_CCB, 
-    bl_BB, 
-    bl_NSAIDS, 
-    bl_ASPIRIN, 
-    bl_ORALCONTRAC, 
-    bl_ESTROGEN, 
-    bl_LOOP, 
-    bl_OTHERDIURETICS, 
-    bl_STATIN,
-    #measures of healthcare utilization*/ 
-    #12/28/2022 remove health care utilization for easier explanation
-    bl_HBA1C,  bl_FLUSHOT , bl_LIPIDTEST,  bl_HOSP, bl_HOSPDAYS,bl_ED,bl_ERDM,bl_outpt, bl_outptdm#added 4/9/2022
-  ) %>% 
+      dplyr::select(W,Y, D,
+      age, race2, sex,
+      bl_DIABRETINOPATHY, bl_NEPHROPATHY, bl_NEUROPATHY, bl_DIABCOMPLICATIONS,
+      bl_nodrugs, bl_HYPERGLYCEMIA, bl_HYPOGLYCEMIA,  bl_FOOTULCER,
+      bl_HYPERTENSION, bl_HYPOTENSION, bl_angina2, bl_mi2, bl_INTERVENTION,
+      bl_atherosclerosis2, bl_ischemichtdz2, bl_cerebrovasculardz2,
+      baselinecvd, baselinechf, bl_cardiomyopathy2, bl_chf2, bl_pvdnew, bl_AF,
+      bl_ARRHYTHMIA, bl_CARDIACARREST, bl_DEFIBRILLATOR, bl_THROMBOEMBOLISM, 
+      bl_ANEMIA, bl_ALCOHOL, bl_ASTHMA, bl_BRAININJ, bl_CANCER, bl_CHRLUNG,
+      bl_CKD,  bl_COAGULOPATHY, bl_CONNECTIVE, 
+      bl_DEMENTIA, bl_DEFANEMIA, bl_DEPRESSION, bl_DIFFWALK, bl_DYSLIPIDEMIA, 
+      bl_hypothyroidism, bl_EDEMA, bl_ELECTROLYTES, bl_RENAL,
+      bl_HIV, bl_HEMATOLOGICAL, 
+      bl_IMMUNE, bl_METABOLIC, bl_METASTATICCA, bl_MILDLIVER, bl_MODLIVER, bl_NUTRITIONAL, 
+      bl_NERVOUS, bl_PARAPLEGIA, bl_PARKINSON, bl_PNEUMONIA, bl_PSYCHOSIS, 
+      bl_PULCIRC,  bl_REHABILITATION, bl_RHEUMATIC, bl_smokingfinal, bl_VULVULAR, bl_WTLOSS, 
+      bl_AMBULANCE, bl_HOSPITALBED, bl_OXYGEN, bl_WHEELCHAIR,  
+      bl_METFORMIN, bl_SAINSULIN, bl_LAI, bl_TZD, bl_MEGLITINIDE, bl_SULF, bl_DPP, 
+      bl_IMMUNOSUPPRESSIVE, bl_STEROIDS,
+      bl_ACEI, bl_ARB, bl_CCB, bl_BB, bl_NSAIDS, bl_ASPIRIN,
+      bl_ORALCONTRAC, bl_ESTROGEN, bl_LOOP, bl_OTHERDIURETICS, bl_STATIN,
+      bl_HBA1C,  bl_FLUSHOT , bl_LIPIDTEST,  bl_HOSP, bl_HOSPDAYS,bl_ED,bl_ERDM,bl_outpt, bl_outptdm
+    ) %>% 
   as.data.frame.matrix() %>%
   mutate(sex=as.numeric(sex)) 
-
 ```
 
 The fields cover demographics, laboratory measurements, medical history, medication use, healthcare utilization, and calendar year.
