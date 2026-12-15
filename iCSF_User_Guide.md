@@ -14,6 +14,8 @@ The main function handles forest fitting, tree selection, rule construction, cro
 
 ![iCSF user pipeline: analysis steps and corresponding R calls, settings, and outputs](assets/guide/iCSF_User_Pipeline_With_Functions_EN.png)
 
+<img src = images/iCSF_User_Pipeline_With_Functions_EN.jpg width=1000>
+
 ## 2. Setup
 
 ### 2.1 R and package dependencies
