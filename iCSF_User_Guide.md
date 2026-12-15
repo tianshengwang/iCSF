@@ -258,6 +258,8 @@ PSplot_allV <- GG_PS(Train, W.hat, "Propensity Score", "PS_allV")
 | `selected_f.idx` | Integer vector | Column indices of the selected covariates in `X`, ranging from 1 to p. |
 | `VIplot` | Variable importance | A GGplot2 figure to show variable importance value |
 
+ <img src = images/VI_csf.jpeg width=800>
+
 **Variable selection output**
 
 The resulting `selected_f.idx` is:
@@ -303,9 +305,10 @@ This selection retains 30 of the 99 covariates. The indices correspond to the fo
 
 These indices are used in the next tuning step. The final subgroup rules need not use every selected covariate.
 
-### 4.3 Tune the minimum node size for D2–D5
+### 4.3 Tune the minimum-leaf-size (MLS) for D2-D5 to ensure that the majority of the best trees from causal forests grown with these MLS have depths of 2, 3, 4, and 5, respectively.
 
-Tune one denominator for each target depth, D2–D5.
+Tune one denominator for each target depth, D2–D5.Be cautious: a very small denominator can result in an excessively large min.node.size (calculated as sample size divided by the denominator).
+This may prevent iCSF from splitting and subsequently trigger an error. 
 
 ```r
 D2_MLS=MinLeafSizeTune(Train, denominator=25, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D2", "#4B9CD3")
@@ -323,28 +326,23 @@ D4_MLS$depth_gg
 D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
 D5_MLS$depth_mean
 D5_MLS$depth_gg
-```
 
-`lapply(2:5, ...)` assigns `d` the values 2, 3, 4, and 5 in turn, corresponding to D2, D3, D4, and D5.
+Dx_fig <- cowplot::plot_grid(plotlist   = list( D2_MLS$depth_gg, D3_MLS$depth_gg, D4_MLS$depth_gg, D5_MLS$depth_gg),
+                             nrow = 2, ncol = 2, byrow = TRUE, labels = paste0("D", 2:5), label_size = 12)
+print(Dx_fig)
+
+leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
+```
 
 **Arguments**
 
 | Argument | Value in the walkthrough | Type | Description |
 |---|---|---|---|
-| `dat` | Combined analysis data | `data.frame` | Must contain `Y`, `D`, `W`, and at least one covariate. The tuning search requires n ≥ 4 and data suitable for forest fitting. |
-| `treeNo` | `200` | Positive integer | Number of trees in each candidate forest fitted during tuning; ≥ 1. Larger values increase computation. |
-| `iterationNo` | `10` | Positive integer | Number of repeated forest fits for each candidate denominator; ≥ 1. These fits determine the distribution of representative tree depths. |
-| `depth` | `d` | Integer or character scalar | Target depth: 2, 3, 4, or 5, or the corresponding label `"D2"`, `"D3"`, `"D4"`, or `"D5"`. |
-| `horizon` | `60` | Numeric scalar | Positive, finite time horizon. Use the same value as in Section 4.2 and the same time unit as `Y`. |
-| `selected_f.idx` | Selection result from the preceding step | Integer vector, character vector, or `NULL` | Valid covariate column indices from 1 to p, or valid covariate names. `NULL` uses all covariates. |
-| `foresttype` | `"causal-survival"` | Character scalar | Use `causal-survival` for the survival branch. The function also accepts `causal`. |
-| `grid_steps` | `10` | Nonnegative integer | Number of grid steps on each side of the search center in each round. A value of 0 checks only the center. A value of 10 gives up to 21 grid positions, restricted to the valid denominator range. |
-| `max_refinements` | `10` | Positive integer | Maximum number of search rounds; ≥ 1. The search may stop early when the tuning criteria are met. |
+| `dat` | Combined analysis data | `data.frame` | Must contain `Y`, `D`, `W`, and at least one covariate. |
+| `denominator` | denominator for selecting MLS | Positive integer | Must be large enough to avoid an excessively large min.node.size (calculated as sample size divided by the denominator). |
+| `treeNo` | `200` | Positive integer | Number of trees in each candidate forest fitted during tuning; Larger values increase computation. |
+| `iterationNo` | `100` | Positive integer | Number of repeated forest fits for each candidate denominator; ≥ 1. These fits determine the distribution of representative tree depths. |
 | `color` | `"blue"` | Character scalar | Fill color for the depth distribution plot. Use an R-supported color name or color code. This argument does not affect candidate selection. |
-| `frequency_target` | `1` | Numeric scalar | Minimum proportion of representative trees that must have exactly the target depth; in (0, 1]. A value of 1 requires all repeated fits to yield that depth. |
-| `depth_tolerance` | `0` | Nonnegative numeric scalar | Allowed absolute difference between the mean representative tree depth and the target depth. A value of 0 requires the mean to equal the target exactly. |
-
-Both `frequency_target` and `depth_tolerance` must be satisfied. Some datasets may not yield the requested depth.
 
 **Outputs**
 
@@ -352,17 +350,10 @@ Both `frequency_target` and `depth_tolerance` must be satisfied. Some datasets m
 
 | Field | Type or range | Description |
 |---|---|---|
-| `depth`, `depth_target` | Character label and integer from 2 to 5, respectively | Target depth for the tuning run. |
-| `selected_denominator` | Positive number in [4, n] for this search | Selected denominator to use in the main fit. |
-| `selected_leafsize` | Integer, ≥ 1 | Minimum node size parameter implied by the selected denominator and the tuning sample size. |
+| `denominator` | Positive number for this search | Selected denominator to obtain min.node.size (calculated as sample size divided by the denominator). |
 | `depth_mean` | Positive number | Mean representative tree depth for the selected candidate. |
-| `depth_gap` | Nonnegative number | Absolute difference between the mean depth and the target depth. |
-| `target_frequency` | Numeric value in [0, 1] | Proportion of representative trees with exactly the target depth. |
-| `frequency_target` | Numeric value in (0, 1] | Required proportion specified for this tuning run. |
-| `exact_match` | Logical value, `TRUE` or `FALSE` | Whether both the required proportion and the depth tolerance are satisfied. |
-| `search_rounds` | Integer from 1 to `max_refinements` | Number of search rounds performed. |
-| `depth_table`, `depth_gg` | Data frame and plot object, respectively | Depth distribution for the selected candidate. The `Frequency` column contains proportions. |
-| `search_history` | List | Candidates and evaluation results from each search round. |
+| `depth_gp` | Nonnegative number | Absolute difference between the mean depth and the target depth. |
+
 
 If the function issues a `No ideal denominator` warning, it may still return the best candidate found, with `exact_match = FALSE`. Inspect `depth_gap` and `target_frequency` to assess whether the result is suitable for the analysis.
 
