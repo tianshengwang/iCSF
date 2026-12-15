@@ -204,7 +204,7 @@ table(D1, useNA = "always")
 | `Y` | follow-up | Numeric vector of length 16,270, measured in days. |
 | `D` | outcome | Event indicator: 1 = event observed; 0 = censored. |
 | `W` | exposure | Treatment assignment. This field is already coded numerically as 0/1, so `as.numeric()` preserves its coding. |
-| `vars_forest` | `colnames(X)` | Character vector | Names of the modeling covariates. Must be nonempty, present in `Train`, and exclude `Y`, `D`, and `W`. |
+| `vars_forest` | `colnames(X)` | Names of the modeling covariates. Must be nonempty, present in `Train`, and exclude `Y`, `D`, and `W`. |
 
 **Data preparation results**
 
@@ -223,9 +223,18 @@ Select covariates using importance scores from an initial forest.
 ```r
 horizon<<-365*2
 foresttype <<- "causal-survival"
+set.seed(123)
 csf_raw_key.tr <- GRF_RAW_key(Train, 1, variable_type="non-hd", hdPctTop=0.95, foresttype="causal-survival") 
 
 selected_f.idx <- csf_raw_key.tr$selected_f.idx
+
+varimp_f <- csf_raw_key.tr$varimp_f  
+
+VIplot <- GG_VI(varimp_f, 'Variable Importance for SGLT2i vs GLP1RA cohort for HFF', colnames(X) )
+
+W.hat <- csf_raw_key.tr$W.hat
+
+PSplot_allV <- GG_PS(Train, W.hat, "Propensity Score", "PS_allV")
 ```
 
 **Arguments**
@@ -236,7 +245,6 @@ selected_f.idx <- csf_raw_key.tr$selected_f.idx
 | `variable_type` | `"non-hd"` | Character scalar | Selection mode: `non-hd` uses an importance threshold; `hd` selects the top N covariates or uses an importance quantile threshold; `hdshrink` retains covariates with positive importance and falls back to all covariates if none are selected. |
 | `hdPctTop` | `5` | Numeric scalar | Controls `hd` mode. An integer N ≥ 1 selects the top N covariates, capped at p. A value 0 ≤ q < 1 specifies the q-quantile of importance as the threshold. Supply a valid numeric value in `non-hd` mode as well. |
 | `horizon` | `730` | Numeric scalar | RMST time horizon. Use a positive, finite value within the study's chosen time range and supported by follow-up. |
-| `vars_forest` | `colnames(X)` | Character vector | Names of the modeling covariates. Must be nonempty, present in `Train_f`, and exclude `Y`, `D`, and `W`. |
 | `foresttype` | `"causal-survival"` | Character scalar | Use `causal-survival` for survival analysis. The function also accepts `causal` for the non-survival outcome branch. |
 
 `set.seed(123)` sets an integer seed for selection and subsequent tuning. Section 6.5 describes the main function’s internal seed.
@@ -245,36 +253,53 @@ selected_f.idx <- csf_raw_key.tr$selected_f.idx
 
 | Object or field | Type | Description |
 |---|---|---|
-| `raw_key` | Named list | Stores the data used in this step, variable importance, selection results, and related predictions. |
-| `raw_key$varimp_f` | Numeric vector or single-column matrix | Importance scores in covariate column order. |
-| `raw_key$selected_f.idx` | Integer vector | Column indices of the selected covariates in `X`, ranging from 1 to p. |
-| `selected_f.idx` | Integer vector | Indices extracted from the return value and passed to `MinLeafSizeTune()` in the next step. |
+| `csf_raw_key.tr` | Named list | Stores the data used in this step, variable importance, selection results, and related predictions. |
+| `varimp_f` | Numeric vector or single-column matrix | Importance scores in covariate column order. |
+| `selected_f.idx` | Integer vector | Column indices of the selected covariates in `X`, ranging from 1 to p. |
+| `VIplot` | Variable importance | A GGplot2 figure to show variable importance value |
 
 **Variable selection output**
 
 The resulting `selected_f.idx` is:
 
 ```text
-[1] 1 3 4 5 6 7 8 23 35 38 40 41 42
+[1] 1  7  8  9 11 15 17 18 21 22 23 24 32 33 42 61 65 67 72 73 77 85 88 91 92 93 94 95 96 98
 ```
 
-This selection retains 13 of the 56 covariates. The indices correspond to the following variables:
+This selection retains 30 of the 99 covariates. The indices correspond to the following variables:
 
 | Column index in `X` | Variable name |
 |---|---|
 | 1 | `age` |
-| 3 | `cov_hba1c_t0` |
-| 4 | `cov_eGFR_t0` |
-| 5 | `cov_UACR_t0` |
-| 6 | `cov_eGFR_decline_rate` |
-| 7 | `cov_UACR_log_decline_rate` |
-| 8 | `cov_diabetes_duration` |
-| 23 | `cov_diuretics` |
-| 35 | `cov_metformin_t0` |
-| 38 | `cov_insulin_t0` |
-| 40 | `cov_number_of_medications_t0` |
-| 41 | `cov_inhospital_utilization_t0` |
-| 42 | `cov_outpatient_utilization_t0` |
+| 7 | `bl_DIABCOMPLICATIONS` |
+| 8 | `bl_nodrugs` |
+| 9 | `bl_HYPERGLYCEMIA` |
+| 11 | `baselinechf` |
+| 15 | `bl_mi2` |
+| 17 | `bl_atherosclerosis2` |
+| 18 | `bl_ischemichtdz2` |
+| 21 | `bl_chf2` |
+| 22 | `bl_pvdnew` |
+| 23 | `bl_AF` |
+| 24 | `bl_ARRHYTHMIA` |
+| 32 | `bl_CHRLUNG` |
+| 33 | `bl_CKD` |
+| 42 | `bl_EDEMA` |
+| 61 | `bl_RENAL` |
+| 65 | `bl_VULVULAR` |
+| 67 | `bl_AMBULANCE` |
+| 72 | `bl_SAINSULIN` |
+| 73 | `bl_LAI` |
+| 77 | `bl_DPP` |
+| 85 | `bl_ASPIRIN` |
+| 88 | `bl_LOOP` |
+| 91 | `bl_HBA1C` |
+| 92 | `bl_FLUSHOT` |
+| 93 | `bl_LIPIDTEST` |
+| 94 | `bl_HOSP` |
+| 95 | `bl_HOSPDAYS` |
+| 96 | `bl_ED` |
+| 98 | `bl_outpt` |
 
 These indices are used in the next tuning step. The final subgroup rules need not use every selected covariate.
 
@@ -283,22 +308,21 @@ These indices are used in the next tuning step. The final subgroup rules need no
 Tune one denominator for each target depth, D2–D5.
 
 ```r
-leafsize_tuned <- lapply(2:5, function(d) {
-  MinLeafSizeTune(
-    dat = as.data.frame(cbind(X, Y, D, W)),
-    treeNo = 200,
-    iterationNo = 10,
-    depth = d,
-    horizon = 60,
-    selected_f.idx = selected_f.idx,
-    foresttype = "causal-survival",
-    grid_steps = 10,
-    max_refinements = 10,
-    color = "blue",
-    frequency_target = 1,
-    depth_tolerance = 0
-  )
-})
+D2_MLS=MinLeafSizeTune(Train, denominator=25, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D2", "#4B9CD3")
+D2_MLS$depth_mean
+D2_MLS$depth_gg
+
+D3_MLS=MinLeafSizeTune(Train, denominator=45, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D3", "#4B9CD3")
+D3_MLS$depth_mean
+D3_MLS$depth_gg
+
+D4_MLS=MinLeafSizeTune(Train, denominator=70, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D4", "#4B9CD3")
+D4_MLS$depth_mean
+D4_MLS$depth_gg
+
+D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
+D5_MLS$depth_mean
+D5_MLS$depth_gg
 ```
 
 `lapply(2:5, ...)` assigns `d` the values 2, 3, 4, and 5 in turn, corresponding to D2, D3, D4, and D5.
