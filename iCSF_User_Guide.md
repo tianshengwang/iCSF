@@ -311,19 +311,19 @@ Tune one denominator for each target depth, D2–D5.Be cautious: a very small de
 This may prevent iCSF from splitting and subsequently trigger an error. 
 
 ```r
-D2_MLS=MinLeafSizeTune(Train, denominator=25, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D2", "#4B9CD3")
+D2_MLS=MinLeafSizeTune(Train, denominator=25, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D2", "#4B9CD3")
 D2_MLS$depth_mean
 D2_MLS$depth_gg
 
-D3_MLS=MinLeafSizeTune(Train, denominator=45, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D3", "#4B9CD3")
+D3_MLS=MinLeafSizeTune(Train, denominator=45, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D3", "#4B9CD3")
 D3_MLS$depth_mean
 D3_MLS$depth_gg
 
-D4_MLS=MinLeafSizeTune(Train, denominator=70, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D4", "#4B9CD3")
+D4_MLS=MinLeafSizeTune(Train, denominator=70, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D4", "#4B9CD3")
 D4_MLS$depth_mean
 D4_MLS$depth_gg
 
-D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 200, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
+D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
 D5_MLS$depth_mean
 D5_MLS$depth_gg
 
