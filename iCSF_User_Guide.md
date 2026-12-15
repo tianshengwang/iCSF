@@ -204,6 +204,7 @@ table(D1, useNA = "always")
 | `Y` | follow-up | Numeric vector of length 16,270, measured in days. |
 | `D` | outcome | Event indicator: 1 = event observed; 0 = censored. |
 | `W` | exposure | Treatment assignment. This field is already coded numerically as 0/1, so `as.numeric()` preserves its coding. |
+| `vars_forest` | `colnames(X)` | Character vector | Names of the modeling covariates. Must be nonempty, present in `Train`, and exclude `Y`, `D`, and `W`. |
 
 **Data preparation results**
 
@@ -220,6 +221,8 @@ table(D1, useNA = "always")
 Select covariates using importance scores from an initial forest.
 
 ```r
+horizon<<-365*2
+foresttype <<- "causal-survival"
 csf_raw_key.tr <- GRF_RAW_key(Train, 1, variable_type="non-hd", hdPctTop=0.95, foresttype="causal-survival") 
 
 selected_f.idx <- csf_raw_key.tr$selected_f.idx
@@ -229,11 +232,10 @@ selected_f.idx <- csf_raw_key.tr$selected_f.idx
 
 | Argument | Value in the walkthrough | Type | Description |
 |---|---|---|---|
-| `Train_f` | `cbind(X, Y, D, W)` | Data frame or numeric matrix | Data containing `Y`, `D`, `W`, and the specified covariates. Column names must match those expected by the function. |
-| `min.split.var` | `5` | Integer scalar | Target minimum number of covariates to retain in `non-hd` mode. Values from 1 to p are recommended; the target is constrained to this range internally. |
+| `Train` | `cbind(X, Y, D, W)` | Data frame or numeric matrix | Data containing `Y`, `D`, `W`, and the specified covariates. Column names must match those expected by the function. |
 | `variable_type` | `"non-hd"` | Character scalar | Selection mode: `non-hd` uses an importance threshold; `hd` selects the top N covariates or uses an importance quantile threshold; `hdshrink` retains covariates with positive importance and falls back to all covariates if none are selected. |
 | `hdPctTop` | `5` | Numeric scalar | Controls `hd` mode. An integer N ≥ 1 selects the top N covariates, capped at p. A value 0 ≤ q < 1 specifies the q-quantile of importance as the threshold. Supply a valid numeric value in `non-hd` mode as well. |
-| `horizon` | `60` | Numeric scalar | RMST time horizon. Use a positive, finite value within the study's chosen time range and supported by follow-up. |
+| `horizon` | `730` | Numeric scalar | RMST time horizon. Use a positive, finite value within the study's chosen time range and supported by follow-up. |
 | `vars_forest` | `colnames(X)` | Character vector | Names of the modeling covariates. Must be nonempty, present in `Train_f`, and exclude `Y`, `D`, and `W`. |
 | `foresttype` | `"causal-survival"` | Character scalar | Use `causal-survival` for survival analysis. The function also accepts `causal` for the non-survival outcome branch. |
 
