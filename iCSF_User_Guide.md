@@ -403,7 +403,7 @@ iCSF_fit <- iGRFCV( dat = as.data.frame(cbind(X, Y, D, W)),
 | `time` | `"Y"` | Character scalar | Name of the observed time column; must exist in `dat`. |
 | `event` | `"D"` | Character scalar | Name of the 0/1 event indicator column; must exist in `dat`. |
 | `treatment` | `"W"` | Character scalar | Name of the 0/1 treatment column; must exist in `dat`. |
-| `horizon` | `60` | Numeric scalar | Positive, finite RMST time horizon. Use the same horizon as in the preceding steps and the same unit as the observed times. |
+| `horizon` | `730` | Numeric scalar | Positive, finite RMST time horizon. Use the same horizon as in the preceding steps and the same unit as the observed times. |
 | `vars_forest` | `colnames(X)` | Character vector | Nonempty vector of baseline covariate names, all present in `dat`. |
 | `foresttype` | `"causal-survival"` | Character scalar | Forest type for this survival analysis workflow. |
 
@@ -412,26 +412,23 @@ iCSF_fit <- iGRFCV( dat = as.data.frame(cbind(X, Y, D, W)),
 | Argument | Value in the walkthrough | Type | Description |
 |---|---|---|---|
 | `K` | `5` | Integer | Number of cross-validation folds. Use 2 ≤ K ≤ n and ensure that each training fold supports fitting a survival forest with observations from both treatment arms. |
-| `treeNo` | `50` | Positive integer | Number of trees in each candidate forest; ≥ 1. This argument does not set the tree count for the initial forest or all other internal forests. |
-| `iterationNo` | `10` | Positive integer | Number of repeated fits for each candidate; ≥ 1. Values greater than 1 enable voting on tree structures; a value of 1 uses the single-fit branch. |
-| `denominator` | Result from the preceding step | Named list or `NULL` | The list must contain D2–D5, each with a positive, finite numeric value. `NULL` performs tuning within each training fold. |
-
-Tuning uses 200 trees (Section 4.3); the main candidate forests use 50. Record these settings separately.
+| `treeNo` | `1000` | Positive integer | Number of trees in each candidate forest; ≥ 1. This argument does not set the tree count for the initial forest or all other internal forests. |
+| `iterationNo` | `100` | Positive integer | Number of repeated fits for each candidate; ≥ 1. Values greater than 1 enable voting on tree structures; a value of 1 uses the single-fit branch. |
 
 **Variable selection and rule formatting arguments**
 
 | Argument | Value in the walkthrough | Type | Description |
 |---|---|---|---|
-| `min.split.var` | `5` | Integer | Target minimum number of covariates retained by `non-hd` selection within each training fold. Values from 1 to p are recommended; the target is constrained to this range internally. |
+| `min.split.var` | `4` | Integer | Target minimum number of covariates retained by `non-hd` selection within each training fold. Values from 1 to p are recommended; the target is constrained to this range internally. |
 | `variable_type` | `"non-hd"` | Character scalar | `non-hd`, `hd`, or `hdshrink`: selection by an importance threshold, a specified count or quantile, or positive importance, respectively. If `hdshrink` selects no covariates, all covariates are used. |
 | `hdPctTop` | `5` | Numeric scalar | Controls `hd` selection: an integer N ≥ 1 selects the top N covariates; a value 0 ≤ q < 1 specifies an importance quantile threshold. |
-| `split_val_round_posi` | `6` | Integer | Rounding precision for split thresholds. Usually a nonnegative integer: 0 rounds to whole numbers and 6 to six decimal places. Negative values round to tens, hundreds, and so on. |
+| `split_val_round_posi` | `0` | Integer | Rounding precision for split thresholds. Usually a nonnegative integer: 0 rounds to whole numbers. Negative values round to tens, hundreds, and so on. |
 
 Each training fold selects its own covariates. `selected_f.idx` from Section 4.2 is used only for the preceding tuning step.
 
 **Outputs**
 
-`iCSF_fit` contains the final rules, candidates, three stability summaries, and plots for each fold. PNG files use fixed names in the working directory; all fold-specific plots remain available in the returned list.
+`iCSF_fit` contains the final rules, candidates, three stability summaries, and plots for each fold; all fold-specific plots remain available in the returned list.
 
 **Fitted result example**
 
