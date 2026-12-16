@@ -327,14 +327,11 @@ D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 1000, iterationNo=100, sp
 D5_MLS$depth_mean
 D5_MLS$depth_gg
 
-leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
-
 Dx_fig <- cowplot::plot_grid(plotlist   = list( D2_MLS$depth_gg, D3_MLS$depth_gg, D4_MLS$depth_gg, D5_MLS$depth_gg),
                              nrow = 2, ncol = 2, byrow = TRUE, labels = paste0("D", 2:5), label_size = 12)
 print(Dx_fig)
-
 ```
-<img src = images/MLStune.jpeg width=1000>
+
 
 **Arguments**
 
@@ -361,58 +358,42 @@ print(Dx_fig)
 This step names the four tuning results and extracts `selected_denominator` from each one.
 
 ```r
-depth_names <- paste0("D", 2:5)
-names(leafsize_tuned) <- depth_names
-denominator <- setNames(
-  lapply(leafsize_tuned, `[[`, "selected_denominator"),
-  depth_names
-)
+leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
 ```
-
-| Operation | Purpose | Result |
-|---|---|---|
-| `paste0("D", 2:5)` | Concatenates `D` with each of the four depth values. | Character vector containing `D2`, `D3`, `D4`, and `D5`. |
-| `names(leafsize_tuned) <- depth_names` | Names the tuning results. | Each result can be identified by its target depth. |
-| ``lapply(leafsize_tuned, `[[`, "selected_denominator")`` | Extracts the same field from each tuning result. | A list of four selected denominators. |
-| `setNames(..., depth_names)` | Assigns the depth labels to the denominator list. | The `denominator` object to pass to the main function. |
-
-`denominator` must contain four positive, finite numeric scalars named `D2`–`D5`. Pass this list to the main function. `selected_leafsize` describes the implied node size in the tuning data; see Section 6.2.
-
+<img src = images/MLStune.jpeg width=1000>
 **Denominator output**
 
-The four selected denominators and the corresponding node size parameters at n = 28,547 are:
+The four selected denominators and the corresponding node size parameters at n = 20,336 are:
 
 | Target depth | `denominator` | Calculated `min.node.size` |
 |---|---:|---:|
-| D2 | 20 | 1,427 |
-| D3 | 36 | 793 |
-| D4 | 50 | 571 |
-| D5 | 79 | 361 |
+| D2 | 25 | 813 |
+| D3 | 35 | 581 |
+| D4 | 50 | 407 |
+| D5 | 65 | 313 |
 
-For D4, `round(28547 / 50) = 571`. The calculated node sizes apply to the full sample and change with training fold size.
+The calculated node sizes apply to the full sample and change with training fold size.
 
 ### 4.5 Fit iCSF
 
 Fit iCSF by cross-validation using the selected denominators.
 
 ```r
-iCSF_fit <- iCSFCV(
-    dat = as.data.frame(cbind(X, Y, D, W)),
-    K = 5,
-    treeNo = 50,
-    iterationNo = 10,
-    min.split.var = 5,
-    split_val_round_posi = 6,
-    variable_type = "non-hd",
-    hdPctTop = 5,
-    time = "Y",
-    event = "D",
-    treatment = "W",
-    horizon = 60,
-    vars_forest = colnames(X),
-    denominator = denominator,
-    foresttype = "causal-survival"
-  )
+P_threshold <<-0.5
+iCSF_fit <- iGRFCV( dat = as.data.frame(cbind(X, Y, D, W)),
+                    K = 5,
+                    treeNo = 1000,
+                    iterationNo = 100,
+                    min.split.var = 4,
+                    split_val_round_posi = 0,
+                    variable_type = "non-hd",
+                    hdPctTop = 5,
+                    time = "Y",
+                    event = "D",
+                    treatment = "W",
+                    horizon = 365*2,
+                    vars_forest = colnames(X),
+                    foresttype = "causal-survival")
 ```
 
 **Data and target arguments**
