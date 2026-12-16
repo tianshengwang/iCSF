@@ -97,7 +97,7 @@ Section 4 distinguishes parameter requirements from recommendations. Practical l
 
 ## 4. Data Analysis Walkthrough
 
-The real-world data example uses `HHF_SGLTvGLP_iCFCV.RData`: 16,270 observations with follow-up in days and `horizon = 730`. All results below refer to this dataset.
+The real-world data example uses `HHF_SGLTvGLP_iCFCV.RData`: 20,336 observations with follow-up in days and `horizon = 730`. All results below refer to this dataset.
 
 | Step | Objects produced | Results and use in this example |
 |---|---|---|
@@ -129,7 +129,7 @@ load("HHF_SGLTvGLP_iCFCV.RData")
 
 Train1 <<-  hfp_2yr_all_sgltvglp %>% 
   dplyr::filter(IndexDate >= 10359 & # & 1/2/2013   
-      FillDate2 <= (21914-365*2) & # require entering cohort >= 2-year before the end of the study 31DEC2019 to assess 2-year risk difference
+      #FillDate2 <= (21914-365*2) & # require entering cohort >= 2-year before the end of the study 31DEC2019 to assess 2-year risk difference when running iCF
       #applying exclusion criteria
       is.na(FillDate2)==F &
       excludeFlag_preFill2Initiator ==0 &
@@ -200,8 +200,8 @@ table(D1, useNA = "always")
 
 | Object or operation | Input fields in this example | Description |
 |---|---|---|
-| `X` | Encoded covariates | Produces a numeric matrix with 16,270 rows and 99 columns. |
-| `Y` | follow-up | Numeric vector of length 16,270, measured in days. |
+| `X` | Encoded covariates | Produces a numeric matrix with 20,336 rows and 99 columns. |
+| `Y` | follow-up | Numeric vector of length 20,336, measured in days. |
 | `D` | outcome | Event indicator: 1 = event observed; 0 = censored. |
 | `W` | exposure | Treatment assignment. This field is already coded numerically as 0/1, so `as.numeric()` preserves its coding. |
 | `vars_forest` | `colnames(X)` | Names of the modeling covariates. Must be nonempty, present in `Train`, and exclude `Y`, `D`, and `W`. |
@@ -210,11 +210,11 @@ table(D1, useNA = "always")
 
 | Check | Result in this example |
 |---|---|
-| Dimensions of `X` | 16,270 rows and 99 columns |
+| Dimensions of `X` | 20,336 rows and 99 columns |
 | Missing values in `X` | 0 |
 | `D = 1` / `D = 0` | 1,527 / 18,809 observations |
-| `W = 1` / `W = 0` | 8,296 / 7,974 observations |
-| Median observed follow-up | 942.5 days |
+| `W = 1` / `W = 0` | 10,343 / 9,993 observations |
+| Median observed follow-up | 950.0 days |
 
 ### 4.2 Select covariates for tuning
 
@@ -265,7 +265,7 @@ PSplot_allV <- GG_PS(Train, W.hat, "Propensity Score", "PS_allV")
 The resulting `selected_f.idx` is:
 
 ```text
-[1] 1  7  8  9 11 15 17 18 21 22 23 24 32 33 42 61 65 67 72 73 77 85 88 91 92 93 94 95 96 98
+[1] 1  7  8  9 11 21 22 23 24 32 33 38 39 42 46 61 65 67 71 72 77 85 88 91 92 93 94 95 96 98
 ```
 
 This selection retains 30 of the 99 covariates. The indices correspond to the following variables:
@@ -277,21 +277,21 @@ This selection retains 30 of the 99 covariates. The indices correspond to the fo
 | 8 | `bl_nodrugs` |
 | 9 | `bl_HYPERGLYCEMIA` |
 | 11 | `baselinechf` |
-| 15 | `bl_mi2` |
-| 17 | `bl_atherosclerosis2` |
-| 18 | `bl_ischemichtdz2` |
 | 21 | `bl_chf2` |
 | 22 | `bl_pvdnew` |
 | 23 | `bl_AF` |
 | 24 | `bl_ARRHYTHMIA` |
 | 32 | `bl_CHRLUNG` |
 | 33 | `bl_CKD` |
+| 38 | `bl_DEPRESSION` |
+| 39 | `bl_DIFFWALK` |
 | 42 | `bl_EDEMA` |
+| 46 | `bl_HYPERTENSION` |
 | 61 | `bl_RENAL` |
 | 65 | `bl_VULVULAR` |
 | 67 | `bl_AMBULANCE` |
+| 71 | `bl_METFORMIN` |
 | 72 | `bl_SAINSULIN` |
-| 73 | `bl_LAI` |
 | 77 | `bl_DPP` |
 | 85 | `bl_ASPIRIN` |
 | 88 | `bl_LOOP` |
@@ -315,15 +315,15 @@ D2_MLS=MinLeafSizeTune(Train, denominator=25, treeNo = 1000, iterationNo=100, sp
 D2_MLS$depth_mean
 D2_MLS$depth_gg
 
-D3_MLS=MinLeafSizeTune(Train, denominator=45, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D3", "#4B9CD3")
+D3_MLS=MinLeafSizeTune(Train, denominator=35, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D3", "#4B9CD3")
 D3_MLS$depth_mean
 D3_MLS$depth_gg
 
-D4_MLS=MinLeafSizeTune(Train, denominator=70, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D4", "#4B9CD3")
+D4_MLS=MinLeafSizeTune(Train, denominator=50, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D4", "#4B9CD3")
 D4_MLS$depth_mean
 D4_MLS$depth_gg
 
-D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
+D5_MLS=MinLeafSizeTune(Train, denominator=65, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
 D5_MLS$depth_mean
 D5_MLS$depth_gg
 
@@ -339,7 +339,7 @@ print(Dx_fig)
 |---|---|---|---|
 | `dat` | Combined analysis data | `data.frame` | Must contain `Y`, `D`, `W`, and at least one covariate. |
 | `denominator` | denominator for selecting MLS | Positive integer | Must be large enough to avoid an excessively large min.node.size (calculated as sample size divided by the denominator). |
-| `treeNo` | `200` | Positive integer | Number of trees in each candidate forest fitted during tuning; Larger values increase computation. |
+| `treeNo` | `1000` | Positive integer | Number of trees in each candidate forest fitted during tuning; Larger values increase computation. |
 | `iterationNo` | `100` | Positive integer | Number of repeated forest fits for each candidate denominator; ≥ 1. These fits determine the distribution of representative tree depths. |
 | `color` | `"blue"` | Character scalar | Fill color for the depth distribution plot. Use an R-supported color name or color code. This argument does not affect candidate selection. |
 
@@ -437,7 +437,7 @@ The fitted object `iCSF_fit` contains the following results:
 | Item | Result |
 |---|---|
 | Number of cross-validation folds | 5 |
-| Candidate corresponding to the final rules | D4 |
+| Candidate corresponding to the final rules | D5 |
 | Number of final subgroup rules | 4 |
 | Transformed outcome plots for the test folds | 5, one per fold |
 
@@ -466,16 +466,17 @@ The example yields four rules:
 
 | `subgroupID` | `subgroup` | Matched observations |
 |---|---|---:|
-| 1 | `cov_outpatient_utilization_t0>0 & cov_eGFR_decline_rate<=1.103543` | 5,322 |
-| 2 | `cov_outpatient_utilization_t0>0 & cov_eGFR_decline_rate>1.103543` | 5,397 |
-| 3 | `cov_UACR_t0<=8.73 & cov_outpatient_utilization_t0<=0` | 6,368 |
-| 4 | `cov_UACR_t0>8.73 & cov_outpatient_utilization_t0<=0` | 11,460 |
+| 1 | `bl_LOOP>0` | 4,861 |
+| 2 | `bl_outpt<=2 & bl_nodrugs<=1 & bl_LOOP<=0` | 2,848 |
+| 3 | `bl_outpt<=2 & bl_nodrugs>1 & bl_LOOP<=0` | 4,684 |
+| 4 | `bl_outpt>2 & bl_LOOP<=0 & bl_HYPERGLYCEMIA<=0` | 2,854 |
+| 5 | `bl_outpt>2 & bl_LOOP<=0 & bl_HYPERGLYCEMIA>0` | 5,089 |
 
-For example, subgroup 1 requires both `cov_outpatient_utilization_t0 > 0` and `cov_eGFR_decline_rate <= 1.103543`. Subgroup 2 shares the first condition but lies on the other side of the second threshold. Subgroups 3 and 4 split observations with `cov_outpatient_utilization_t0 <= 0` according to `cov_UACR_t0`.
+For example, subgroup 1 is defined by `bl_LOOP>0`. Subgroup 2-5 shares the first condition `bl_LOOP<=0` (no LOOP diuretic prescriptions). Subgroups 2 and 3 both requires `bl_LOOP<=0` and `bl_outpt<=2` but further split observations by `bl_nodrugs<=1` and `bl_nodrugs<=1` according to `bl_nodrugs`.
 
-Counts are calculated by applying the rules to the example data; they are not stored in the rule table. All 28,547 observations match exactly one rule. The rules alone do not identify which subgroup benefits most from treatment.
+Counts are calculated by applying the rules to the example data; they are not stored in the rule table. All 20,336 observations match exactly one rule. The rules alone do not identify which subgroup benefits most from treatment.
 
-### 5.2 Inspect rules for each candidate depth
+### 5.2 Inspect candidate subgroup decisions at each depth
 
 Compare the candidate rules for D2–D5:
 
@@ -488,18 +489,7 @@ iCSF_fit$vote_D5_subgroup.CVmajority
 
 Each item is a candidate rule object with a `majority` rule table. Its fields are described in Section 5.1. D2–D5 identify target depth configurations; the actual number of rules depends on fitting and selection. Use `selectedSG_ori` as the final selected rule set for reporting.
 
-**Candidate rule output: D2**
-
-| `subgroupID` | `subgroup` |
-|---|---|
-| 1 | `cov_diabetes_duration<=6.643982` |
-| 2 | `cov_diabetes_duration>6.643982` |
-
-The D2 candidate uses one threshold for `cov_diabetes_duration` to define two groups. The final selection in this example is D4.
-
-Check each candidate for empty groups, incomplete coverage, and overlapping rules before use. In the saved example, D5 contains empty groups, leaves 3,840 observations unmatched, and assigns 5,611 observations to more than one rule; it is not a valid partition. The final D4 rules shown in Section 5.1 cover every observation exactly once.
-
-### 5.3 Inspect rule and tree structure stability
+### 5.3 Inspect subgroup decision and their stability
 
 Inspect the three stability measures:
 
@@ -511,8 +501,8 @@ iCSF_fit$stability_vote_across_CV
 
 | Object | Structure and range | Description | Interpretation example |
 |---|---|---|---|
-| `stability_D2345_CV` | Data frame with 1 row and 4 columns; theoretical values from 1/K to 1, returned to three decimal places | For each candidate depth, the highest proportion of folds sharing an identical rule set. The comparison includes split thresholds. | With K = 5, a value of 0.6 means that one rule set occurs in 3 folds; 0.2 means that all 5 folds yield different rule sets. |
-| `stability_D2345_vote` | Data frame with 1 row and 4 columns; valid values in [0, 1], returned to three decimal places | Mean within-fold tree structure stability, calculated only over folds whose rules match the rule set selected across folds. | A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
+| `stability_D2345_CV` | Data frame with 1 row and 4 columns; theoretical values from 1/K to 1 | For each candidate depth, the proportion of folds sharing an identical rule set. | With K = 5, a value of 0.6 means that one subgroup decision occurs in 3 folds; 0.2 means that all 5 folds yield different rule sets. |
+| `stability_D2345_vote` | Data frame with 1 row and 4 columns; valid values in [0, 1] | Mean within-fold tree structure stability, calculated only over folds whose subgroup decisions match the subgroup decision set selected across folds. E.g., if 3 of 5 folds' D2-subgroup decision are the same, then the stability is the mean of the 3 stability scores of the 3 D2-subgroup decision| A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
 | `stability_vote_across_CV` | Data frame with K rows and 4 columns; valid values in [0, 1] | Proportion of repeated fits yielding the winning tree structure, for each fold and candidate depth. | With 10 repeated fits, a value of 0.7 means that the structure occurs 7 times in that fold. |
 
 The four columns correspond to D2, D3, D4, and D5. The across-fold measure compares complete rules, including thresholds. The within-fold measures compare tree structures without their numeric thresholds. Higher values indicate greater agreement under the corresponding definition. Treatment effect magnitude and statistical uncertainty require separate assessment.
