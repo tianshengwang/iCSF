@@ -501,32 +501,38 @@ iCSF_fit$stability_vote_across_CV
 
 | Object | Structure and range | Description | Interpretation example |
 |---|---|---|---|
-| `stability_D2345_CV` | Data frame with 1 row and 4 columns; theoretical values from 1/K to 1 | For each candidate depth, the proportion of folds sharing an identical rule set. | With K = 5, a value of 0.6 means that one subgroup decision occurs in 3 folds; 0.2 means that all 5 folds yield different rule sets. |
-| `stability_D2345_vote` | Data frame with 1 row and 4 columns; valid values in [0, 1] | Mean within-fold tree structure stability, calculated only over folds whose subgroup decisions match the subgroup decision set selected across folds. E.g., if 3 of 5 folds' D2-subgroup decision are the same, then the stability is the mean of the 3 stability scores of the 3 D2-subgroup decision| A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
-| `stability_vote_across_CV` | Data frame with K rows and 4 columns; valid values in [0, 1] | Proportion of repeated fits yielding the winning tree structure, for each fold and candidate depth. | With 10 repeated fits, a value of 0.7 means that the structure occurs 7 times in that fold. |
+| `stability_D2345_CV` | theoretical values from 1/K to 1 | For each candidate depth, the proportion of folds sharing an identical rule set. | With K = 5, a value of 0.6 means that one subgroup decision occurs in 3 folds; 0.2 means that all 5 folds yield different rule sets. |
+| `stability_D2345_vote` | valid values in [0, 1] | Mean within-fold tree structure stability, calculated only over folds whose subgroup decisions match the subgroup decision set selected across folds. E.g., if 3 of 5 folds' D2-subgroup decision are the same, then the stability is the mean of the 3 stability scores of the 3 D2-subgroup decision| A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
+| `stability_vote_across_CV` | valid values in [0, 1] | Proportion of repeated fits yielding the winning tree structure, for each fold and candidate depth. | With 10 repeated fits, a value of 0.7 means that the structure occurs 7 times in that fold. |
 
 The four columns correspond to D2, D3, D4, and D5. The across-fold measure compares complete rules, including thresholds. The within-fold measures compare tree structures without their numeric thresholds. Higher values indicate greater agreement under the corresponding definition. Treatment effect magnitude and statistical uncertainty require separate assessment.
 
 **Stability output**
 
-The analysis yields the following summary measures:
+The `stability_D2345_CV` yields the following summary measures:
 
 | Measure | D2 | D3 | D4 | D5 |
 |---|---:|---:|---:|---:|
-| `stability_D2345_CV` | 0.2 | 0.2 | 0.2 | 0.2 |
-| `stability_D2345_vote` | 0.7 | 0.3 | 0.1 | 0.1 |
+| `stability_D2345_CV` | 1 | 0.8 | 0.2 | 0.2 |
+
+Across-fold rule stability was 0.20 at both D4 and D5, suggesting that each of the five folds yielded a distinct set of subgroup rules at each depth. 
 
 The corresponding rows of `stability_vote_across_CV` are:
 
 | Fold | D2 | D3 | D4 | D5 |
 |---|---:|---:|---:|---:|
-| 1 | 0.3 | 0.2 | 0.1 | 0.1 |
-| 2 | 0.4 | 0.2 | 0.1 | 0.1 |
-| 3 | 0.4 | 0.1 | 0.1 | 0.1 |
-| 4 | 0.7 | 0.1 | 0.1 | 0.1 |
-| 5 | 0.3 | 0.3 | 0.1 | 0.1 |
+| 1 | 0.44 | 0.14 | 0.03 | 0.01 |
+| 2 | 0.37 | 0.14 | 0.03 | 0.01 |
+| 3 | 0.38 | 0.15 | 0.02 | 0.01 |
+| 4 | 0.33 | 0.13 | 0.02 | 0.01 |
+| 5 | 0.33 | 0.13 | 0.03 | 0.01 |
 
-Across-fold rule stability is 0.2 at every depth: all five complete rule sets differ. D4 has structure stability of 0.1, meaning that the winning structure occurs only once in 10 fits per fold. This indicates low structural agreement. Although D2 is more stable, final selection is based on evaluation error.
+Deeper trees generally exhibit greater variability because they involve more splits. For example, achieving exact agreement across all five subgroup definitions at D5 is less likely than achieving agreement across both subgroup definitions at D2. Consequently, the subgroup with the largest estimated CATE may still be consistently identified across folds at D5 despite low overall rule stability.
+
+The `stability_D2345_vote` yields the following summary measures:
+| Measure | D2 | D3 | D4 | D5 |
+|---|---:|---:|---:|---:|
+| `stability_D2345_vote` | 0.37 | 0.135 | 0.03 | 0.01 |
 
 ### 5.4 Inspect diagnostic plots
 
