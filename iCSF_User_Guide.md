@@ -379,7 +379,6 @@ The calculated node sizes apply to the full sample and change with training fold
 Fit iCSF by cross-validation using the selected denominators.
 
 ```r
-P_threshold <<-0.5
 iCSF_fit <- iGRFCV( dat = as.data.frame(cbind(X, Y, D, W)),
                     K = 5,
                     treeNo = 1000,
