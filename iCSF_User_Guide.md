@@ -327,12 +327,14 @@ D5_MLS=MinLeafSizeTune(Train, denominator=95, treeNo = 1000, iterationNo=100, sp
 D5_MLS$depth_mean
 D5_MLS$depth_gg
 
+leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
+
 Dx_fig <- cowplot::plot_grid(plotlist   = list( D2_MLS$depth_gg, D3_MLS$depth_gg, D4_MLS$depth_gg, D5_MLS$depth_gg),
                              nrow = 2, ncol = 2, byrow = TRUE, labels = paste0("D", 2:5), label_size = 12)
 print(Dx_fig)
 
-leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
 ```
+<img src = images/MLStune.jpeg width=1000>
 
 **Arguments**
 
@@ -353,9 +355,6 @@ leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denomi
 | `denominator` | Positive number for this search | Selected denominator to obtain min.node.size (calculated as sample size divided by the denominator). |
 | `depth_mean` | Positive number | Mean representative tree depth for the selected candidate. |
 | `depth_gp` | Nonnegative number | Absolute difference between the mean depth and the target depth. |
-
-
-If the function issues a `No ideal denominator` warning, it may still return the best candidate found, with `exact_match = FALSE`. Inspect `depth_gap` and `target_frequency` to assess whether the result is suitable for the analysis.
 
 ### 4.4 Extract the denominators for the main fit
 
