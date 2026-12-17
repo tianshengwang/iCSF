@@ -54,21 +54,10 @@ source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_M
 source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_PIPELINE.R")
 source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_TREE_build.R")
 source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/best_tree_GRF.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/sim_Truth_tree.R")
 ```
 
 After loading the files, you can call functions such as `GRF_RAW_key()`, `MinLeafSizeTune()`, and `iGRFCV()`, etc. 
-
-### 2.3 Define the walkthrough entry point
-
-The core entry point is `iGRFCV()`. Define the alias used in Section 4 before fitting:
-
-```r
-iCSFCV <- function(...) {
-  iGRFCV(...)
-}
-```
-
-`iCSFCV()` forwards its arguments to `iGRFCV()` without changing the analysis.
 
 ## 3. Data Structure and Analysis Settings
 
@@ -129,7 +118,6 @@ load("HHF_SGLTvGLP_iCFCV.RData")
 
 Train1 <<-  hfp_2yr_all_sgltvglp %>% 
   dplyr::filter(IndexDate >= 10359 & # & 1/2/2013   
-      #FillDate2 <= (21914-365*2) & # require entering cohort >= 2-year before the end of the study 31DEC2019 to assess 2-year risk difference when running iCF
       #applying exclusion criteria
       is.na(FillDate2)==F &
       excludeFlag_preFill2Initiator ==0 &
@@ -258,7 +246,7 @@ PSplot_allV <- GG_PS(Train, W.hat, "Propensity Score", "PS_allV")
 | `selected_f.idx` | Integer vector | Column indices of the selected covariates in `X`, ranging from 1 to p. |
 | `VIplot` | Variable importance | A GGplot2 figure to show variable importance value |
 
- <img src = images/VI_csf.jpeg width=800>
+ <img src = images/VIplotno2y.jpeg width=800>
 
 **Variable selection output**
 
@@ -331,7 +319,7 @@ Dx_fig <- cowplot::plot_grid(plotlist   = list( D2_MLS$depth_gg, D3_MLS$depth_gg
                              nrow = 2, ncol = 2, byrow = TRUE, labels = paste0("D", 2:5), label_size = 12)
 print(Dx_fig)
 ```
-
+<img src = images/MLStuneno2yr.jpeg width=1000>
 
 **Arguments**
 
@@ -360,7 +348,6 @@ This step names the four tuning results and extracts `selected_denominator` from
 ```r
 leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
 ```
-<img src = images/MLStune.jpeg width=1000>
 **Denominator output**
 
 The four selected denominators and the corresponding node size parameters at n = 20,336 are:
@@ -574,7 +561,7 @@ The propensity score is the estimated probability of receiving treatment `W = 1`
 
 **Training set in row 1 and Test set in row 2**
 
-![Propensity score distributions by treatment arm in a test fold](assets/guide/PS_testCV.png)
+<img src = images/PS_no2yr.jpeg width=1000>
 
 The training and test plots have similar overall shapes.
 
@@ -582,12 +569,11 @@ The training and test plots have similar overall shapes.
 ```r
 GG_CV_Dx_iptw(iCSF_fit, 5)
 ```
-
 The IPTW plots show inverse probability of treatment weights on the horizontal axis, with density on the vertical axis. Larger weights give observations greater influence in a weighted analysis.
 
 **Training set in row 1 and Test set in row 2**
 
-![Inverse probability of treatment weight distributions by arm in a training fold](assets/guide/iptw_trainCV.png)
+<img src = images/IPTW_no2yr.jpeg width=1000>
 
 #### 5.4.3 Transformed outcome distributions
 
@@ -595,11 +581,9 @@ The IPTW plots show inverse probability of treatment weights on the horizontal a
 GG_CV_Dx_Ystar(iCSF_fit, 5)
 ```
 
-The list contains one plot per test fold; training plots are in `Y_star_distribution`. The figures below show the first fold: 22,838 training observations and 5,709 test observations. The preceding PS and IPTW figures show a different fold pair.
-
 **Training set in row 1 and Test set in row 2**
 
-![Transformed outcome distributions by treatment arm in the first test fold](assets/guide/transformed_outcome_test_fold1.png)
+<img src = images/Ystar_no2yr.jpeg width=1500>
 
 Extreme values widen the horizontal range, especially in the training fold. Check each axis scale before comparing dispersion. The transformed outcome is not directly interpretable as follow-up time or a subgroup treatment effect; see Section 6.3 for its role.
 
@@ -607,7 +591,7 @@ Extreme values widen the horizontal range, especially in the training fold. Chec
 
 The targeting operator characteristic (TOC) curve evaluates how well a separate causal survival forest ranks observations by predicted treatment effect. This forest uses `target = "survival.probability"` with `horizon = 730`, so the effects are **survival probability differences at 730 days (2 year)**. The iCSF workflow above targets differences in survival probability (the inverse of cumulative risk difference) or restricted mean survival time (RMST).
 
-![TOC curve for observations ranked by decreasing predicted treatment effect, with 95% confidence limits](assets/guide/TOC_plot.png)
+<img src = images/TOC_no2yr.jpeg width=600>
 
 | Plot element | Interpretation |
 |---|---|
@@ -617,7 +601,7 @@ The targeting operator characteristic (TOC) curve evaluates how well a separate 
 | Two dashed curves | 95% confidence limits for the TOC estimates. |
 | Horizontal zero line | Equal average effects in the ranked group and the full population. At q = 1, the group includes everyone, so TOC equals 0. |
 
-The curve is positive near the top of the ranking, approaching 0 as more observations are included. Confidence limits span zero at several points; the plot alone does not establish statistically significant treatment effect heterogeneity overall. It does not estimate RMST effects for the four subgroups in Section 5.1.
+The curve is positive near the top of the ranking, approaching 0 as more observations are included. Confidence limits span zero at several points; the plot alone does not establish statistically significant treatment effect heterogeneity overall. It does not estimate RMST effects for the four subgroups in Section 5.1. (https://grf-labs.github.io/grf/reference/causal_survival_forest.html). 
 
 ### 5.6 Save the fitted results
 
