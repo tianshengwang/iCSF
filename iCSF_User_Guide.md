@@ -544,7 +544,7 @@ E.g., at D3, 2 different subgroup decisions were obtained from the 5 folds:
 | 2 | `bl_nodrugs>1 & bl_HYPERGLYCEMIA<=1` | 6,461 |
 | 3 | `bl_nodrugs>1 & bl_HYPERGLYCEMIA>1` | 5,793 |
 
-Subgroup decisions from fold 3 splits by example yields four rules:
+Subgroup decisions from fold 3 splits by `bl_CHRLUNG>0` and `bl_nodrugs`:
 
 | `subgroupID` | `subgroup` | Matched observations |
 |---|---|---:|
@@ -563,53 +563,41 @@ Diagnostic plots help assess overlap, large weights, and extreme transformed out
 | `PS_distribution`, `PS_distribution_test` | Propensity score distributions for training and test folds, respectively. Use these to assess overlap between treatment arms. |
 | `IPTW_distribution`, `IPTW_distribution_test` | Treatment weight distributions for training and test folds, respectively. Inspect concentration and long tails. |
 | `Y_star_distribution`, `Y_star_distribution_test` | Transformed outcome distributions for training and test folds, respectively. Inspect extreme values and differences between arms. |
-| `time_iGRFCV` | A `difftime` object recording the elapsed time of the main workflow. |
+| `time_iGRFCV` | Recording the elapsed time of the main workflow. |
 
 #### 5.4.1 Propensity score distributions
 
+```r
+GG_CV_Dx_PS(iCSF_fit, 5)
+```
 The propensity score is the estimated probability of receiving treatment `W = 1`, conditional on the covariates. The horizontal axis shows the propensity score, the vertical axis shows density, and the colors identify the two treatment arms.
 
-**Training fold: 22,837 observations**
-
-![Propensity score distributions by treatment arm in a training fold](assets/guide/PS_trainCV.png)
-
-**Test fold: 5,710 observations**
+**Training set in row 1 and Test set in row 2**
 
 ![Propensity score distributions by treatment arm in a test fold](assets/guide/PS_testCV.png)
 
-In this example, the `W = 0` arm is concentrated at lower scores and the `W = 1` arm at higher scores, with overlap in the middle. The training and test plots have similar overall shapes. Inspect the score range shared by both arms and the regions near 0 and 1.
-
-Both captions report an AUC of 0.808. This measures how well the propensity scores distinguish treatment assignments; it does not establish the accuracy of treatment effect estimates. The caption count, “Number of variables: 57,” includes the event indicator. The covariate matrix `X` has 56 columns.
+The training and test plots have similar overall shapes.
 
 #### 5.4.2 Treatment weight distributions
+```r
+GG_CV_Dx_iptw(iCSF_fit, 5)
+```
 
 The IPTW plots show inverse probability of treatment weights on the horizontal axis, with density on the vertical axis. Larger weights give observations greater influence in a weighted analysis.
 
-**Training fold**
+**Training set in row 1 and Test set in row 2**
 
 ![Inverse probability of treatment weight distributions by arm in a training fold](assets/guide/iptw_trainCV.png)
 
-**Test fold**
-
-![Inverse probability of treatment weight distributions by arm in a test fold](assets/guide/iptw_testCV.png)
-
-Most weights are small, with long right tails. Maximum weights in the two arms are approximately 18.01 and 14.89 in the training fold, versus 11.32 and 10.32 in the test fold. Use the propensity score plots to help assess whether a few large weights could dominate the analysis. These plots do not assess covariate balance after weighting.
-
 #### 5.4.3 Transformed outcome distributions
 
-Retrieve the transformed outcome plots for the test folds:
-
 ```r
-iCSF_fit$Y_star_distribution_test
+GG_CV_Dx_Ystar(iCSF_fit, 5)
 ```
 
 The list contains one plot per test fold; training plots are in `Y_star_distribution`. The figures below show the first fold: 22,838 training observations and 5,709 test observations. The preceding PS and IPTW figures show a different fold pair.
 
-**Training fold**
-
-![Transformed outcome distributions by treatment arm in the first training fold](assets/guide/transformed_outcome_train_fold1.png)
-
-**Test fold**
+**Training set in row 1 and Test set in row 2**
 
 ![Transformed outcome distributions by treatment arm in the first test fold](assets/guide/transformed_outcome_test_fold1.png)
 
