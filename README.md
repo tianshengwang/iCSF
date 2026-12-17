@@ -11,11 +11,9 @@ The workflow is: set up the environment → prepare the data → select covariat
 
 ### 1.1 Workflow overview
 
-The diagram pairs each analysis step on the left with the corresponding R calls, settings, or outputs on the right. After loading the packages and core functions, prepare the data, choose the analysis settings, select covariates, and tune D2–D5. Pass the four denominators to `iGRFCV()`, called through the alias `iCSFCV()` in the walkthrough.
+After loading the packages and core functions, prepare the data, choose the analysis settings, select covariates, and tune D2–D5. Pass the four denominators to `iGRFCV()`. The main function handles forest fitting, best tree selection, subgroup decision construction, cross-validation, and final selection. The illustrated best tree structure voting applies when `iterationNo > 1`. Inspect the returned subgroup decisions, stability measures, and diagnostic plots, check subgroup sizes, coverage, and overlap, then save the fitted object. Then in each identified subgroup, the conditional average treatment effect can be estimated in differences of RMST or cumulative risk.
 
-The main function handles forest fitting, tree selection, rule construction, cross-validation, and final selection. The illustrated tree structure voting applies when `iterationNo > 1`. Inspect the returned rules, stability measures, and diagnostic plots, check subgroup sizes, coverage, and overlap, then save the fitted object. The optional module at the bottom estimates the conditional average treatment effect in differences of RMST or cumulative risk.
-
-<img src = images/iCSF_User_Pipeline_With_Functions_EN.jpeg width=1000>
+<img src = images/FIGURE1_all Panels_AB_iCSF.jpeg width=1000>
 
 ## 2. Setup
 
