@@ -261,7 +261,7 @@ MAJORITY_VOTE <- function(list0, #original list of trees
     dplyr::mutate(split_value_mean = round(split_value,  split_val_round_posi)) %>%
     dplyr::rename(split_value_mean_raw = split_value)
   
-  # will have "NA" results for sd becasue only one split_value is avaialbe at each node!
+  # will have "NA" results for sd becasue only one split_value is availabe at each node!
   split_value_sd       <- aggregate(cbind(split_value) ~ node, data = all_identical_node, sd,       na.rm = TRUE) %>%
     dplyr::mutate(split_value_sd     = round(split_value,    split_val_round_posi)) %>%
     dplyr::rename(split_value_sd_raw = split_value)

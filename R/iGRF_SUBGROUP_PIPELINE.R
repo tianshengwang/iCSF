@@ -5,7 +5,7 @@
 #' CF
 #' 
 #' This function is the wrapper function to run raw causal forest with predefined min.node.size = round(nrow(Train)/depth, 0), 
-#' @param denominator parameter to tune min.node.size = round(nrow(Train)/depth, 0), 
+#' @param depth parameter to tune min.node.size = round(nrow(Train)/depth, 0), 
 #' @param treeNo number of trees in each forest
 #' @param tunepara request wihout tuning
 #' 
@@ -14,7 +14,7 @@
 #' @export
 #'
  
-GRF <- function(denominator, treeNo, tunepara){
+GRF <- function(depth, treeNo, tunepara){
   if (foresttype=="causal"){
   Forest <-grf::causal_forest(X[, selected_f.idx],     
                                     Y, 
@@ -27,7 +27,7 @@ GRF <- function(denominator, treeNo, tunepara){
                                     equalize.cluster.weights = FALSE,
                                     sample.fraction = 0.5,
                                     mtry = min(ceiling(sqrt(ncol(X)) + 20), ncol(X)),
-                                    min.node.size  = round(nrow(Train)/denominator, 0), 
+                                    min.node.size  = round(nrow(Train)/depth, 0), 
                                     honesty = TRUE,
                                     honesty.fraction = 0.5,
                                     honesty.prune.leaves = TRUE,
@@ -50,7 +50,8 @@ Forest <-grf:: causal_survival_forest(
                                    W,
                                    D,
                                    W.hat,
-                                   target = c("RMST", "survival.probability"),
+                                   target = c(#"RMST", 
+                                              "survival.probability"),
                                    horizon = horizon,
                                    failure.times = NULL,
                                    num.trees = treeNo,
@@ -59,7 +60,7 @@ Forest <-grf:: causal_survival_forest(
                                    equalize.cluster.weights = FALSE,
                                    sample.fraction = 0.5,
                                    mtry = min(ceiling(sqrt(ncol(X)) + 20), ncol(X)),
-                                   min.node.size = round(nrow(Train)/denominator, 0),
+                                   min.node.size = round(nrow(Train)/depth, 0),
                                    honesty = TRUE,
                                    honesty.fraction = 0.5,
                                    honesty.prune.leaves = TRUE,
@@ -87,26 +88,27 @@ Forest <-grf:: causal_survival_forest(
 #' @param iterationNo iteration No (if = 1 then oneCF)
 #' @param tree_depth "D2", "D3", "D4", or "D5"
 #' @param split_val_round_posi split value rounding position
+#' @param foresttype cuasal or causal-survival
 #'  
 #' @return final subgroup decision G_iGRF
 #' 
 #' @export
 #' 
-iGRF <- function( denominator, treeNo, tunepara = "none", iterationNo, tree_depth, split_val_round_posi){
+iGRF <- function(depth, treeNo, tunepara = "none", iterationNo, tree_depth, split_val_round_posi#, foresttype
+                 ){
         besttreelist = list() 
         besttreelist_L = list () #for list format (rather than df format) of best trees
         splitfreqlist = list()
         treeBlist <- list()
         mvtreelist = list()
   for (k in 1:iterationNo) { 
-    gRF <- GRF( denominator, treeNo, tunepara)
-    #cf <- CF(depth, treeNo, "none")
+    gRF <- GRF(depth, treeNo, tunepara)
     #-----------------------------------------------------------------
     #get P-value of omnibus test for HTE presence 
     if (foresttype=="causal"){
     HTE_P_f <- grf::test_calibration(gRF)[8]
     } else if (foresttype=="causal-survival"){
-    HTE_P_f <- "NA"
+    HTE_P_f <<- "NA"
     }
     #-----------------------------------------------------------------
     #Prepare for Split Frequency
@@ -123,11 +125,9 @@ iGRF <- function( denominator, treeNo, tunepara = "none", iterationNo, tree_dept
     #############################-----------------------------------------------------------------
     #BEST TREE SELECTION
     #############################-----------------------------------------------------------------
-    if (foresttype=="causal"){
-    best_tree_info<-find_best_tree(gRF, "causal")
-    } else if (foresttype=="causal-survival"){
-    best_tree_info<-find_best_tree(gRF) 
-    }
+
+    best_tree_info<-find_best_tree(gRF, foresttype) 
+    
     best_tree_info$best_tree
     # Plot trees
     tree.plot = plot(grf::get_tree(gRF, best_tree_info$best_tree))
@@ -176,7 +176,7 @@ oneGRF <- function(depth, treeNo, tunepara="none", tree_depth, split_val_round_p
   if (foresttype=="causal"){
   HTE_P_f <- grf::test_calibration(cf)[8]
   } else if (foresttype=="causal-survivial"){
-  HTE_P_f <- "NA"
+  HTE_P_f <<- "NA"
   } 
   #-----------------------------------------------------------------
   #Prepare for Split Frequency
@@ -256,6 +256,8 @@ return(var_catover2)
 #' @param Y.hat predicted outcome
 #' @param W.hat predicted propensity score 
 #' @param W.hat_test predicted propensity score by regression_forest for test set
+#' @param Y_star transformed outcome in training set (not needed when generating subgroup decision G_D, only needed to build Y* predicting model using G_D)
+#' @param Y_star_test transformed outcome in test 
 #' @param selected_f.idx selected important variables 
 #' @param leafsize minimum leaf size
 #' @param treeNo tree No
@@ -275,23 +277,19 @@ return(var_catover2)
 SUBGROUP_PIPELINE<- function(X, 
                             Y, 
                             W, 
-                            D, 
-                            Y.hat,
-                            W.hat,
-                            W.hat_test,
-                            Y_star,
-                            Y_star_test,
+                            D, #CSF
+                            Y.hat,#CF
+                            W.hat,#CF
+                            W.hat_test,#CF
                             selected_f.idx,
-                            leafsize, 
+                            Y_star, #not needed when generating subgroup decision G_D, only needed to build Y* predicting model using G_D
                             treeNo, 
                             iterationNo, 
                             Ntrain, 
                             Train_ID, 
                             Test_ID, 
                             variable_type,
-                            #HTE_P_f.raw ,
-                            #P_threshold, 
-                            split_val_round_posi){
+                            split_val_round_posi ){
   
   s_iGRF=Sys.time()
   if (iterationNo>1){
@@ -299,7 +297,6 @@ SUBGROUP_PIPELINE<- function(X,
     #when leaf size too small, D2 has this error "Error in aggregate.data.frame(lhs, mf[-1L], FUN = FUN, ...) : no rows to aggregate"
     #thus to make it auto run, if iGRF_D2 has error, then make it equal to iGRF_D3 temparily.
     #after tuning leaf size, this erorr unlikely to happen
-
     iGRF_D5<- iGRF(leafsize$D5,  treeNo, tunepara = "none", iterationNo,  "D5",  split_val_round_posi)
     
     iGRF_D4<- iGRF(leafsize$D4,  treeNo, tunepara = "none", iterationNo,  "D4",  split_val_round_posi)
@@ -340,16 +337,6 @@ SUBGROUP_PIPELINE<- function(X,
     iGRF_D3_SF <- GET_TREE_L(iGRF_D3, 3)
     iGRF_D2_SF <- GET_TREE_L(iGRF_D2, 3)
     
-    #HTE P value for ALL iteractions of CF
-    #HTE_P_iGRF_D5 <- HTE_P_extract(iGRF_D5_BT, "D5")
-    #HTE_P_iGRF_D4 <- HTE_P_extract(iGRF_D4_BT, "D4")
-    #HTE_P_iGRF_D3 <- HTE_P_extract(iGRF_D3_BT, "D3")
-    #HTE_P_iGRF_D2 <- HTE_P_extract(iGRF_D2_BT, "D2")
-    
-    #HTE_P_D5_median <- 	median(HTE_P_iGRF_D5$HTE_P_cf)
-    #HTE_P_D4_median <- 	median(HTE_P_iGRF_D4$HTE_P_cf)
-    #HTE_P_D3_median <- 	median(HTE_P_iGRF_D3$HTE_P_cf)
-    #HTE_P_D2_median <- 	median(HTE_P_iGRF_D2$HTE_P_cf)
     
   } else if (iterationNo==1){
     
@@ -425,7 +412,11 @@ SUBGROUP_PIPELINE<- function(X,
   
   #the following formulas work for both binary and continuous outcome
 
-  formula_basic<<-  as.formula(  paste0("Y ~ W +", paste0(colnames(X), collapse = " + ") )   )
+  if (foresttype=="causal") {
+    formula_basic<<-  as.formula(  paste0("Y ~ W +", paste0(colnames(X), collapse = " + ") )   )
+  } else if (foresttype=="causal-survival") {
+    formula_basic<<-  as.formula("Y ~ 1")
+  }
 
   #main effect + interactions of W and G
   formula_g2   <<- DATA4grpmodel_iGRF_tr$formula_g2

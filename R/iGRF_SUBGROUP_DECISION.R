@@ -38,14 +38,13 @@ TREE2SUBGROUP <- function(tree){
 #' @param outcome_type "actual" or "transform" 
 #' https://gsbdbi.github.io/ml_tutorial/hte_tutorial/hte_tutorial.html
 #' Estimation of Heterogeneous Treatment Effects - prepared for “Machine Learning and Causal Inference” class
-#' @param W.hat PS predicted by regression_forest  
+#' @param Y_star transformed outcome 
 #' @return the prepared data and "contr"
 #' 
 #' @export
 
 
-SGMODEL_DATA<-function(dat, outcome_type_at,# W.hat, 
-                       Y_star){
+SGMODEL_DATA<-function(dat, outcome_type_at, Y_star){
   if (intTRUE != "Unknown" & intTRUE != "Medicare" #i.e., for simulation data
       ){#remove the columns for subgroup definitions (characters)
     dat_ID_SG_pre <- dat %>%  dplyr::select(-contains( c("G5_define", "G4_define", "G3_define", "G2_define" ,"ID" ) ) ) 
@@ -53,21 +52,8 @@ SGMODEL_DATA<-function(dat, outcome_type_at,# W.hat,
     #for Medicare, don't use contains Fx as it delete more columns than expected!!!
     dat_ID_SG_pre <- dat %>% dplyr::select(-G5_define, -G4_define, -G3_define, -G2_define ,-ID  ) 
   } 
-  #if (PSmethod="regression_forest") {
-    #dat_ID_SG_pre$ps <- W.hat
-  #} else if (PSmethod="logistic_lasso") {
-  #dat_ID_SG_pre$ps <- prop.func(as.matrix( dat_ID_SG_pre %>% dplyr::select (-contains( c("W", "Y", "G5",  "G4", "G3", "G2")))), #matrix of covariates
-  #                              dat_ID_SG_pre$W #outcome for glmnet
-  #                              )
-  #}
-  #create IPW structured transformed outcome, https://johaupt.github.io/blog/Uplift_ITE_summary.html
-  #if (foresttype=="causal"){
+
   dat_ID_SG_pre$Y_star <- Y_star
-    #ifelse(dat_ID_SG_pre$W==1, dat_ID_SG_pre$Y/dat_ID_SG_pre$ps, -dat_ID_SG_pre$Y/(1-dat_ID_SG_pre$ps))
-  #} else if (foresttype=="causal-survival"){
-    
-    
-  #}
 
   #create dataset depends on mehtod (actual outcome vs transormed outcome)
   if (outcome_type_at=="actual"){
@@ -80,7 +66,6 @@ SGMODEL_DATA<-function(dat, outcome_type_at,# W.hat,
       dplyr::rename(Y=Y_star) %>% #rename Y_start as Y
       dplyr::select(Y, everything())
   }
-  
   
   if (identical(vars_catover2,NA) ){
     dat_ID_SG_df <-  dat_ID_SG_pre %>%  dplyr::mutate_at(vars( c ("G5", "G4", "G3", "G2")    ), as.factor) 
@@ -97,7 +82,6 @@ SGMODEL_DATA<-function(dat, outcome_type_at,# W.hat,
   
   return(list(dat_ID_SG_df=dat_ID_SG_df,
               contr=contr))
-  
 }
 
 #' PICK_m2345 
@@ -113,8 +97,7 @@ SGMODEL_DATA<-function(dat, outcome_type_at,# W.hat,
 #' 
 #' @export
 
-PICK_m2345 <- function(#HTE_P_value, 
-                       m, g2, g3, g4, g5#, P_threshold
+PICK_m2345 <- function(m, g2, g3, g4, g5
                        ){
  # if (round(HTE_P_value,1) >  P_threshold){#may be false negative, i.e. HTE may exist, 
 #    grp_pick =  paste0("W:G",  which.min(c(m, g2, g3, g4, g5)), "x" )
@@ -149,22 +132,19 @@ PICK_m2345 <- function(#HTE_P_value,
 #' 
 #' @export
 
-PICK_CV <- function(#HTE_P_value, 
-                    MAF_m, 
+PICK_CV <- function(MAF_m, 
                     MAF_g2, MAF_g3, MAF_g4, MAF_g5, 
                     V_D2_SG.L, V_D3_SG.L, V_D4_SG.L, V_D5_SG.L,
                     S_D2_T_r, S_D3_T_r, S_D4_T_r, S_D5_T_r,
-                    #P_threshold, 
                     K){
 
   grp_pick        = which.min(c(MAF_g2,       MAF_g3,        MAF_g4,        MAF_g5))
 
   
   #Function that does shows the depth of subgroup selected 
-  grp_pick_D <- PICK_m2345(#HTE_P_cf.raw, 
-                           MAF_m, MAF_g2, MAF_g3, MAF_g4, MAF_g5#, P_threshold
-                           )
+  #grp_pick_D <- PICK_m2345( MAF_m, MAF_g2, MAF_g3, MAF_g4, MAF_g5 ) #12/12/2026 Tian, dropped this function
   
+  grp_pick_D= paste0("W:G",  which.min(c(MAF_g2, MAF_g3, MAF_g4, MAF_g5)) + 1 , "x" )
   
   #finds the majority voted subgroup decision across CV
   selectedSG <- CV_SG_MAJORITY( eval(parse(text =  paste0("vote_D",      grp_pick + 1, "_subgroup.L" ))),
@@ -198,50 +178,35 @@ PICK_CV <- function(#HTE_P_value,
 
 
 
-
-
-
-
-
-
-#' CF_GROUP_DECISION
+#' GRF_GROUP_DECISION
 #' 
 #' Function that obtain models from subgroup decisions at different depth
 #' @param dat the dataset 
 #' @param outcome_type_at "actual" or "transform"
-#' @param W.hat threshold for P-value of heterogeneity  
-#'  
+#' @param Y_star transformed outcome 
 #' @return subgroup decision
 #' 
 #' @export
 
 
-GRF_GROUP_DECISION <- function(#HTE_P_f.raw, 
-                               dat, #method_F, 
-                               outcome_type_at , # P_threshold, 
-                               #W.hat
+GRF_GROUP_DECISION <- function(dat, 
+                               outcome_type_at , 
                                Y_star
                                ){
-#  if ( round(HTE_P_f.raw,1) > P_threshold ){
-#    model.basic="NA"
-#    model.g2="NA"
-#    model.g3="NA"
-#    model.g4="NA"
-#    model.g5="NA"
-#    return(list(     
-#                  model.basic=model.basic,
-#                  model.g2=model.g2,
-#                  model.g3=model.g3,
-#                  model.g4=model.g4,
-#                  model.g5=model.g5))
-# } else if ( (round(HTE_P_f.raw,1) <= P_threshold & is.numeric(HTE_P_f.raw)==T) | HTE_P_f.raw=="NA" )
-#    {
+  # Default return values when a model is not fitted
+  model.basic <- model.g2 <- model.g3 <- model.g4 <- model.g5 <- "NA"
+  
+  fit_models <- foresttype == "causal-survival" ||
+               (foresttype == "causal" &&
+               is.numeric(HTE_P_f.raw) &&
+               isTRUE(HTE_P_f.raw <= P_threshold))
     #################################f
     ##      PREPARATION            ##
     #################################
     #Function that does prepare data that 
-    #1) ready to apply the formulas including interacting terms between treatment and factor subgroup deicision variable; 
+    #1) ready to apply the formulas including interacting terms between treatment and factor subgroup decision variable; 
     #2)transformed outcome
+  if (fit_models) {
     SGmodel_dat <-  SGMODEL_DATA (dat,outcome_type_at, Y_star)#works for HD covariates!
     
     dat_ID_SG_df = SGmodel_dat$dat_ID_SG_df
@@ -264,13 +229,15 @@ GRF_GROUP_DECISION <- function(#HTE_P_f.raw,
       if ("G5" %in% names(contr)) {model.g5    = glm(formula_g5,    data = dat_ID_SG_df, family=binomial)}
     } 
     
-    return(list(
-      model.basic=model.basic,
-      model.g2=model.g2,
-      model.g3=model.g3,
-      model.g4=model.g4,
-      model.g5=model.g5))
-  #} #use HTE p-value at the begnining
+  } #use HTE p-value at the begnining
+  
+  return(list(
+    model.basic=model.basic,
+    model.g2=model.g2,
+    model.g3=model.g3,
+    model.g4=model.g4,
+    model.g5=model.g5))
+
 }
 
 

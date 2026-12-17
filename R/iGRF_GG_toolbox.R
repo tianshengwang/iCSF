@@ -141,7 +141,6 @@ GG_PS <- function(dat, PS, title, filename){
   if (title=="Propensity Score"){
   c_statistic <-pROC::roc(dat$W, PS)
   }
-  
   dat_new = cbind(dat, PS)
   dat_new_W1 = subset(dat_new,W==1)
   dat_new_W0 = subset(dat_new,W==0)
@@ -178,7 +177,6 @@ PSplot <-ggplot2::ggplot(data=dat_new,
 
 print(PSplot)
 dev.off()
-
 return(PSplot)
 }
 

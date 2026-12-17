@@ -91,7 +91,7 @@ subgroup_0 <- lapply( parent_20,
                      function(df) df %>% dplyr::select (tidyselect::starts_with( c("LEAF", "condition_", "parent_split_var_", "parent_sign_", "parent_split_val_" ) ) ))	
     
 
-#keep dynamic number of conditons, i.e.. conditon_1 (e.g. x4>1), condition_2 (x4<=0.7), ... condition_i ... for subsetting later
+#keep dynamic number of conditions, i.e.. condition_1 (e.g. x4>1), condition_2 (x4<=0.7), ... condition_i ... for subsetting later
 subgroup_1 <- lapply(subgroup_0, 
                      function(df) 
                      df %>% mutate (subgroup_dup = do.call(paste, c( df[  colnames(df[2:(1 + as.numeric( stringr::str_sub(colnames(df[2]),-1,-1) )  ) ]) ] , sep = " "  )) ) 
@@ -104,15 +104,36 @@ subgroup_2 <- lapply(subgroup_1,
 
   #--------------------------------------------------------------------------------------------------------
   # the folloing 3 key step to order cell of 1) subgroup condition, 2) subgroup name, and 3) subgroup ID
-  # after ranking, subgroupID (order) doesn't reflecct tree grows (i.e. how patients are grouped) anymore, but ordering is necessary for majority vote to remove duplicate subgroups
+  # after ranking, subgroupID (order) doesn't reflect tree grows (i.e. how patients are grouped) anymore, but ordering is necessary for majority vote to remove duplicate subgroups
   #--------------------------------------------------------------------------------------------------------
   #1) order each sugbgroup cell (label) in the subgroup column by alphabetically:
   #i.e. each cell from "X8<=0 X1<=0 X3<=0" to "X8<=0, X3<=0, X1<=0"
-  subgroup1_sort_cell <- lapply(subgroup_2, function(df)  df %>% rowwise() %>% mutate(subgroup = paste(sort(unlist(strsplit(subgroup, " ", fixed = TRUE)), decreasing = TRUE), collapse = " & ")))  
   
   #2) sort dataframe by subgroup name alphabetically
-  subgroup1_sort_group <- lapply(subgroup1_sort_cell, function(df) df[order(df$subgroup),])
+         if (foresttype=="causal") {#haven't tested in RWD, previously works well!
+    subgroup1_sort_cell <- lapply(subgroup_2, function(df)  df %>% rowwise() %>% mutate(subgroup = paste(sort(unlist(strsplit(subgroup, " ", fixed = TRUE)), decreasing = TRUE), collapse = " & ")))  
+  } else if (foresttype=="causal-survival") {#Tian updated this on 12/2/2026
+    subgroup1_sort_cell <- lapply(subgroup_2, function(df) {
+      # One element per leaf, containing only that leaf's conditions
+      conditions_by_leaf <- strsplit(as.character(df$subgroup), " ", fixed = TRUE)
+      
+      df$subgroup <- vapply(conditions_by_leaf, function(conditions) {
+        conditions <- conditions[
+          !is.na(conditions) & !(conditions %in% c("", "NA", "NANANA"))
+        ]
+        
+        # Remove repeated conditions and use a consistent order for majority voting
+        conditions <- sort(unique(conditions), decreasing = TRUE)
+        paste(conditions, collapse = " & ")
+      }, character(1), USE.NAMES = FALSE)
+      
+      df
+    })
+    
+  }
   
+  subgroup1_sort_group <- lapply(   subgroup1_sort_cell, function(df) df[order(df$subgroup),])
+
   #3) add NEW subgroup ID using rown name order
   subgroup <- lapply(subgroup1_sort_group, function(df) tibble::rowid_to_column(df, "subgroupID") )
 

@@ -36,16 +36,19 @@ GET_TREE_L <- function (iGRF_D, listindex) {
 #'
 #' @export
  
-MinLeafSizeTune <- function(dat, denominator, treeNo, iterationNo, split_val_round_posi, depth ,color){
+MinLeafSizeTune <- function(dat, denominator, treeNo, iterationNo, split_val_round_posi, tree_depth ,color){
   
-  if (foresttype=="causal"){
-    Forest="iCF"
-  } else if (foresttype=="causal-survival"){
-    Forest="iCSF"
-  }
+  foresttype <- match.arg(foresttype, choices = c("causal", "causal-survival"))
   
-  iGRF_D<- iGRF(denominator,  treeNo, tunepara = "none", iterationNo, depth,  split_val_round_posi)
+  Forest <- switch( foresttype, "causal"  = "iCF","causal-survival" = "iCSF")
+  
+  Forest_name <- switch( foresttype, "causal"  = "causal forests", "causal-survival" = "causal survival forests")
+  
+  message("foresttype = ", foresttype, ", Forest = ", Forest)
+  
+  iGRF_D<- iGRF(denominator,  treeNo, tunepara = "none", iterationNo, tree_depth,  split_val_round_posi)
   iGRF_D_BT=GET_TREE_L(iGRF_D, 1)
+  
   #turn tree into subgroup  
   iGRF_D_BT_SG        <- lapply(iGRF_D_BT, function(df)   TREE2SUBGROUP(df)$majority)
   #obtain depth of each leaf
@@ -62,15 +65,20 @@ MinLeafSizeTune <- function(dat, denominator, treeNo, iterationNo, split_val_rou
                         geom_bar(stat="identity", fill= color) +
                     theme(axis.text.x = element_text(face="bold",  size=14),
                           axis.text.y = element_text( size=10)) +
-    labs( caption = paste0("Sample size N=", nrow(dat), "; Number of variables: " , (ncol(dat)-2), "; Iteration number=", iterationNo, 
-                          "\n" ,
-                          "Depth distribution of ",iterationNo, " best trees by the proposed minimum-leaf-size = N/", denominator, 
-                          " (N=sample size) for ",depth, " ", Forest ) 
-                            ) +
-    theme(plot.caption = element_text(hjust = 0)) 
-  
-  
-                  
+    labs(title = paste0(
+      "Depth distribution of ", iterationNo,
+      " best trees generated\n",
+      "from ", iterationNo, " ", Forest_name,
+      " by the proposed\n",
+      "minimum-leaf-size = N/", denominator,
+      " (sample size divided by ", denominator, ") for ",
+      tree_depth, " ", Forest
+    )
+    ) +
+    theme(
+      plot.title = element_text(hjust = 0, size = 14)
+    )
+                
   return(list(denominator= denominator,
               depth_mean=iGRF_D_BT_SG_D_mean,
               depth_gg=depth_gg))
@@ -137,7 +145,7 @@ if (   iGRF_D_BT_exp_SG_D_mean ==depth){
     iGRF_D_BT_experiment_SG_D_mean <- round(mean( do.call("rbind" , lapply( iGRF_D_BT_experiment_SG_Depth, function(df) df$Depth[1] )) ), 0) 
     
     
-    if ( iGRF_D_BT_experiment_SG_D_mean == depth  )     break #if mean node # of best trees from iGRF equal to 3, i.e. D2 tree structure
+    if ( iGRF_D_BT_experiment_SG_D_mean == depth  )     break #if mean node # of best trees from iGRF equal to 3, i.e. D2 tree s––tructure
     D_tune = grid_MinNodeSize_D[m]
     
   }
@@ -336,8 +344,8 @@ GRF_RAW_key <- function(Train_f, min.split.var, variable_type, hdPctTop, forestt
   D1 <- "NA"
 
   #forest-based method to predict Y
-  Y.forest <- grf::regression_forest(X, Y)
-  Y.hat    <- predict(Y.forest)$predictions
+  Y.forest <- grf::regression_forest(X, Y) 
+  Y.hat    <- predict(Y.forest)$predictions 
   
   #------------------------------------------------------------------------
   #step 2. run CF to get VI and P-value of omnibus test for HTE presence 
@@ -347,7 +355,7 @@ GRF_RAW_key <- function(Train_f, min.split.var, variable_type, hdPctTop, forestt
 
   } else if (foresttype=='causal-survival'){
   D1 <- as.vector( as.numeric( Train_f[,"D"] ) )
-  f.raw <- causal_survival_forest(X, round(Y, 2), W, D=D1, horizon = horizon)
+  f.raw <- causal_survival_forest(X, round(Y, 2), W, D=D1, horizon = horizon, target = "survival.probability")
   HTE_P_f.raw ="NA"
   Y.hat="NA"
   }
@@ -428,7 +436,7 @@ GRF_RAW_key <- function(Train_f, min.split.var, variable_type, hdPctTop, forestt
 #'GET_TREE_DF
 #'
 #' This function is to get tree information in a data frame
-#' @param No_nodes number of nodes from a best tree from a causal forest
+#' @param No_nodes number of nodes from a best tree from a forest
 #' @param treetype list format of a tree from causal forest
 #' @param split_val_round_posi split value rounding position
 #' 
