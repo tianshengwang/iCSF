@@ -460,7 +460,7 @@ iCSF_fit$selectedSG_ori
 
 Each row defines one subgroup rule. `>` and `<=` specify threshold comparisons; `&` requires all linked conditions to hold. Interpret thresholds using the variables' original units and coding. Check subgroup sizes, coverage, and overlap in the analysis sample.
 
-**Final rule output**
+**Final subgroup decision output**
 
 The example yields four rules:
 
@@ -502,7 +502,7 @@ iCSF_fit$stability_vote_across_CV
 | Object | Structure and range | Description | Interpretation example |
 |---|---|---|---|
 | `stability_D2345_CV` | theoretical values from 1/K to 1 | For each candidate depth, the proportion of folds sharing an identical rule set. | With K = 5, a value of 0.6 means that one subgroup decision occurs in 3 folds; 0.2 means that all 5 folds yield different rule sets. |
-| `stability_D2345_vote` | valid values in [0, 1] | Mean within-fold tree structure stability, calculated only over folds whose subgroup decisions match the subgroup decision set selected across folds. E.g., if 3 of 5 folds' D2-subgroup decision are the same, then the stability is the mean of the 3 stability scores of the 3 D2-subgroup decision| A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
+| `stability_D2345_vote` | valid values in [0, 1] | Mean within-fold tree structure stability, calculated only over folds whose subgroup decisions match the subgroup decision set selected across folds. E.g., at D2, if 3 of 5 folds' subgroup decision are the same, then the stability is the mean of the 3 stability scores of the same subgroup decisions| A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
 | `stability_vote_across_CV` | valid values in [0, 1] | Proportion of repeated fits yielding the winning tree structure, for each fold and candidate depth. | With 10 repeated fits, a value of 0.7 means that the structure occurs 7 times in that fold. |
 
 The four columns correspond to D2, D3, D4, and D5. The across-fold measure compares complete rules, including thresholds. The within-fold measures compare tree structures without their numeric thresholds. Higher values indicate greater agreement under the corresponding definition. Treatment effect magnitude and statistical uncertainty require separate assessment.
@@ -533,6 +533,26 @@ The `stability_D2345_vote` yields the following summary measures:
 | Measure | D2 | D3 | D4 | D5 |
 |---|---:|---:|---:|---:|
 | `stability_D2345_vote` | 0.37 | 0.135 | 0.03 | 0.01 |
+
+E.g., at D3, 2 different subgroup decisions were obtained from the 5 folds: 
+
+4 of 5 folds' subgroup decision are the same, subgroup decisions from fold 1, 2, 4, and 5 splits by `bl_nodrugs` and `bl_HYPERGLYCEMIA`:
+
+| `subgroupID` | `subgroup` | Matched observations |
+|---|---|---:|
+| 1 | `bl_nodrugs<=1` | 8,082 |
+| 2 | `bl_nodrugs>1 & bl_HYPERGLYCEMIA<=1` | 6,461 |
+| 3 | `bl_nodrugs>1 & bl_HYPERGLYCEMIA>1` | 5,793 |
+
+Subgroup decisions from fold 3 splits by example yields four rules:
+
+| `subgroupID` | `subgroup` | Matched observations |
+|---|---|---:|
+| 1 | `bl_CHRLUNG>0` | 5,399 |
+| 2 | `bl_nodrugs<=1 & bl_CHRLUNG<=0` | 5,681 |
+| 3 | `bl_nodrugs>1 & bl_CHRLUNG<=0` | 9,256 |
+
+At D3, the stability is the mean of the 4 stability scores of the same subgroup decisions: (0.14 + 0.14 + 0.13 + 0.13)/4 = 0.135
 
 ### 5.4 Inspect diagnostic plots
 
