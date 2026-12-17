@@ -1,0 +1,630 @@
+# iCSF User Guide
+
+**Citation (manuscript under preparation)**
+
+**Wang T, Sverdrup E, Xu Y, Edwards J, Buse J, Kosorok MR, Stürmer T, Cui Y. POSTER. (A-172) Iterative Causal Survival Forest: A Novel Subgrouping Algorithm for Survival Data Allowing for Censoring. Abstracts of ISPE's 2025, 41st International Conference, 22–26 August 2025, Washington DC. Pharmacoepidemiol Drug Saf. 2025 Aug;34 Suppl 1:e70186. doi: [10.1002/pds.70186](https://doi.org/10.1002/pds.70186). PMID: [40830742](https://pubmed.ncbi.nlm.nih.gov/40830742/).**
+## 1. Introduction
+
+iCSF identifies treatment effect subgroups in right-censored survival data. Subgroup rules use baseline covariates, targeting differences in survival probability (the inverse of cumulative risk difference) or restricted mean survival time (RMST). Outputs include the rules, stability measures, and diagnostic plots.
+
+The workflow is: set up the environment → prepare the data → select covariates → tune the minimum node size → fit iCSF → inspect and save the results. Section 4 provides a step-by-step walkthrough, Section 5 explains the outputs, and Section 6 provides additional details on the algorithm.
+
+### 1.1 Workflow overview
+
+The diagram pairs each analysis step on the left with the corresponding R calls, settings, or outputs on the right. After loading the packages and core functions, prepare the data, choose the analysis settings, select covariates, and tune D2–D5. Pass the four denominators to `iGRFCV()`, called through the alias `iCSFCV()` in the walkthrough.
+
+The main function handles forest fitting, tree selection, rule construction, cross-validation, and final selection. The illustrated tree structure voting applies when `iterationNo > 1`. Inspect the returned rules, stability measures, and diagnostic plots, check subgroup sizes, coverage, and overlap, then save the fitted object. The optional module at the bottom estimates the conditional average treatment effect in differences of RMST or cumulative risk.
+
+<img src = images/iCSF_User_Pipeline_With_Functions_EN.jpeg width=1000>
+
+## 2. Setup
+
+### 2.1 R and package dependencies
+
+Use R version 4.1 or later, subject to the version requirements of the dependencies. The following packages are required:
+
+`caret`, `dplyr`, `ggplot2`, `grf`, `pROC`, `rlist`, `rlang`, `stringr`, `tibble`, `tidyr`, `tidyverse`, `glmnet`, `survival`, and `tidyselect`.
+
+Install the dependencies before loading iCSF. `grf` fits forests, `caret` provides cross-validation utilities, and `ggplot2` produces plots. Section 4.1 also requires `fastDummies` to encode categorical variables.
+
+### 2.2 Load the function files
+
+Place the following function files in a separate source directory and set that directory as the R working directory.
+
+| Purpose | Files |
+|---|---|
+| Forests and candidate trees | `best_tree_GRF.R`, `get_survival_scores.R`, `iGRF_TREE_build.R` |
+| Tree structures and rule extraction | `iGRF_PARENT_node.R`, `iGRF_PRE_majority.R`, `iGRF_MAJORITY_VOTE.R` |
+| Subgroup analysis and selection | `iGRF_SUBGROUP_ANALYSIS.R`, `iGRF_SUBGROUP_MODEL.R`, `iGRF_SUBGROUP_DECISION.R` |
+| Main workflow and plotting | `iGRF_SUBGROUP_PIPELINE.R`, `iGRF_CV.R`, `iGRF_GG_toolbox.R` |
+
+Run the following code in that directory:
+
+```r
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/get_survival_scores.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_CV.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_GG_toolbox.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_MAJORITY_VOTE.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_PARENT_node.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_PRE_majority.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_ANALYSIS.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_DECISION.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_MODEL.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_SUBGROUP_PIPELINE.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/iGRF_TREE_build.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/best_tree_GRF.R")
+source("/local/projects/SGLTvGLP_HHF/programs/iCSF/iGRF Nov 2026/sim_Truth_tree.R")
+```
+
+After loading the files, you can call functions such as `GRF_RAW_key()`, `MinLeafSizeTune()`, and `iGRFCV()`, etc. 
+
+## 3. Data Structure and Analysis Settings
+
+### 3.1 Input objects
+
+The walkthrough uses four objects: `X`, `Y`, `D`, and `W`. Let n denote the number of observations and p the number of baseline covariates.
+
+| Object | Type and dimensions | Contents | Values and format requirements |
+|---|---|---|---|
+| `X` | Numeric matrix or data frame with n rows and p columns | Baseline covariates | At least one column; unique, syntactically valid R column names; categorical variables encoded before analysis. |
+| `Y` | Numeric vector of length n | Observed time from study entry to the event or censoring | Finite, nonnegative values in a consistent time unit. |
+| `D` | Numeric or integer vector of length n | Event indicator | 1 = event observed; 0 = censored. |
+| `W` | Numeric or integer vector of length n | Treatment assignment | Coded as 0/1, with observations in both arms; specify which treatment each code represents before analysis. |
+
+Use the same observations and row order for all four objects. `X` contains only baseline covariates; keep identifiers, treatment, events, and follow-up separate. All inputs must be finite with no missing values. Reserve the names `Y`, `D`, `W`, and `ID` for the main workflow.
+
+The tuning function requires a data frame containing `Y`, `D`, and `W`. In Section 4, `as.data.frame(cbind(X, Y, D, W))` combines the inputs and converts them to a data frame.
+
+### 3.2 Time horizon and sample requirements
+
+The example uses `horizon = 730` with follow-up measured in days (could be in months or years; it must use the same time unit as your outcome variable Y). Keep this horizon consistent throughout variable selection, tuning, and fitting.
+
+The sample must support the chosen number of cross-validation folds and forest fitting. Each training set should contain sufficient observations from both treatment arms and sufficient observed events. 
+
+Section 4 distinguishes parameter requirements from recommendations. Practical limits also depend on sample size and computing resources.
+
+## 4. Data Analysis Walkthrough
+
+The real-world data example uses `HHF_SGLTvGLP_iCFCV.RData`: 20,336 observations with follow-up in days and `horizon = 730`. All results below refer to this dataset.
+
+| Step | Objects produced | Results and use in this example |
+|---|---|---|
+| Prepare the analysis data | real-world data, `X`, `Y`, `D`, `W` | 99 variables in X and 3 variables for time (Y), event (D), and treatment (W) inputs. |
+| Select covariates | `raw_key`, `selected_f.idx` | Retain 30 covariates for running causal survival forest. |
+| Tune the minimum node size | `leafsize_tuned` | Obtain tuning results for D2–D5. |
+| Extract the denominators | `denominator` | Pass the four values, 25, 45, 70, and 95, to the main fit. |
+| Fit iCSF | `iCSF_fit` | Select four rules from D4 and return stability measures and diagnostic plots. |
+
+Section 5 presents the results, including diagnostic plots and the TOC curve.
+
+### 4.1 Prepare the real-data example
+
+Load `HHF_SGLTvGLP_iCFCV.RData` data.
+
+**Calculate follow-up time**
+
+| Field or operation | Type | Description |
+|---|---|---|
+| `censorDate_ITT` | Dates | censoring date in intention-to-treat analysis. |
+| `failure.time` | event time | A vector of event times to fit the survival curves at. |
+| `death.time` | death time | A vector of death times. |
+| `censor.time` | censor time | time patients were censored. |
+
+
+```r
+
+load("HHF_SGLTvGLP_iCFCV.RData")
+
+Train1 <<-  hfp_2yr_all_sgltvglp %>% 
+  dplyr::filter(IndexDate >= 10359 & # & 1/2/2013   
+      #applying exclusion criteria
+      is.na(FillDate2)==F &
+      excludeFlag_preFill2Initiator ==0 &
+      excludeFlag_sameDayInitiator==0 &
+      excludeFlag_prevalentUser==0 
+  ) %>%
+  dplyr::mutate(
+HHF = ifelse( is.nan( hfprimary_date) != T & #has event date
+                        hfprimary_date >= FillDate2, #event date is later than Filldate2
+                        1, 0),
+      #min(b.abenddt, b.death_dt) as censorDate_ITT
+      failure.time = ifelse(is.nan(hfprimary_date)==T,
+                               pmin(censorDate_ITT,21184) - FillDate2,
+                               pmin(censorDate_ITT, hfprimary_date, FillDate2 + 365*2) - FillDate2),
+     death.time   =ifelse( is.nan( death_dt) == T, FillDate2+ 365*2, death_dt),                   
+     censor.time= pmin(censorDate_ITT, 21184),# require entering cohort >= 2-year before the end of the study 31DEC2019 to assess 2-year risk difference                   
+     age = as.numeric( cut(age, c(65,70,75,80,85,Inf) ,
+                           labels=c("65<age<=70 ","70<age<=75","75<age<=80","80<age<=85", "age>85"))),
+     D= ifelse( is.na(as.integer(hfprimary_date <= censor.time)), 0, as.integer(hfprimary_date <= censor.time) ),#event indicator
+     Y = pmin(failure.time, censor.time)) #follow-up time
+
+Train <- Train1 %>% dplyr::rename(W=SGLT) %>%
+      dplyr::select(W,Y, D,
+      age, race2, sex,
+      bl_DIABRETINOPATHY, bl_NEPHROPATHY, bl_NEUROPATHY, bl_DIABCOMPLICATIONS,
+      bl_nodrugs, bl_HYPERGLYCEMIA, bl_HYPOGLYCEMIA,  bl_FOOTULCER,
+      bl_HYPERTENSION, bl_HYPOTENSION, bl_angina2, bl_mi2, bl_INTERVENTION,
+      bl_atherosclerosis2, bl_ischemichtdz2, bl_cerebrovasculardz2,
+      baselinecvd, baselinechf, bl_cardiomyopathy2, bl_chf2, bl_pvdnew, bl_AF,
+      bl_ARRHYTHMIA, bl_CARDIACARREST, bl_DEFIBRILLATOR, bl_THROMBOEMBOLISM, 
+      bl_ANEMIA, bl_ALCOHOL, bl_ASTHMA, bl_BRAININJ, bl_CANCER, bl_CHRLUNG,
+      bl_CKD,  bl_COAGULOPATHY, bl_CONNECTIVE, 
+      bl_DEMENTIA, bl_DEFANEMIA, bl_DEPRESSION, bl_DIFFWALK, bl_DYSLIPIDEMIA, 
+      bl_hypothyroidism, bl_EDEMA, bl_ELECTROLYTES, bl_RENAL,
+      bl_HIV, bl_HEMATOLOGICAL, 
+      bl_IMMUNE, bl_METABOLIC, bl_METASTATICCA, bl_MILDLIVER, bl_MODLIVER, bl_NUTRITIONAL, 
+      bl_NERVOUS, bl_PARAPLEGIA, bl_PARKINSON, bl_PNEUMONIA, bl_PSYCHOSIS, 
+      bl_PULCIRC,  bl_REHABILITATION, bl_RHEUMATIC, bl_smokingfinal, bl_VULVULAR, bl_WTLOSS, 
+      bl_AMBULANCE, bl_HOSPITALBED, bl_OXYGEN, bl_WHEELCHAIR,  
+      bl_METFORMIN, bl_SAINSULIN, bl_LAI, bl_TZD, bl_MEGLITINIDE, bl_SULF, bl_DPP, 
+      bl_IMMUNOSUPPRESSIVE, bl_STEROIDS,
+      bl_ACEI, bl_ARB, bl_CCB, bl_BB, bl_NSAIDS, bl_ASPIRIN,
+      bl_ORALCONTRAC, bl_ESTROGEN, bl_LOOP, bl_OTHERDIURETICS, bl_STATIN,
+      bl_HBA1C,  bl_FLUSHOT , bl_LIPIDTEST,  bl_HOSP, bl_HOSPDAYS,bl_ED,bl_ERDM,bl_outpt, bl_outptdm
+    ) %>% 
+  as.data.frame.matrix() %>%
+  mutate(sex=as.numeric(sex)) 
+```
+
+**Construct the model inputs**
+
+```r
+vars_forest <<- colnames( Train %>% dplyr::select(-c("Y", "W", "D",))  ) #extract varaible names by index, #excluded IV
+
+X <<- Train[,vars_forest]
+vars_catover2 <<- find_level_over2(X)
+
+Y <<- as.vector( as.numeric( Train[,"Y"] ) )
+table(Y, useNA = "always")
+
+W <<- as.vector( as.numeric( Train[,"W"] ) )
+table(W, useNA = "always")
+
+D1 <<- as.vector( as.numeric( Train[,"D"] ) )
+D=D1
+table(D1, useNA = "always")
+```
+
+| Object or operation | Input fields in this example | Description |
+|---|---|---|
+| `X` | Encoded covariates | Produces a numeric matrix with 20,336 rows and 99 columns. |
+| `Y` | follow-up | Numeric vector of length 20,336, measured in days. |
+| `D` | outcome | Event indicator: 1 = event observed; 0 = censored. |
+| `W` | exposure | Treatment assignment. This field is already coded numerically as 0/1, so `as.numeric()` preserves its coding. |
+| `vars_forest` | `colnames(X)` | Names of the modeling covariates. Must be nonempty, present in `Train`, and exclude `Y`, `D`, and `W`. |
+
+**Data preparation results**
+
+| Check | Result in this example |
+|---|---|
+| Dimensions of `X` | 20,336 rows and 99 columns |
+| Missing values in `X` | 0 |
+| `D = 1` / `D = 0` | 1,527 / 18,809 observations |
+| `W = 1` / `W = 0` | 10,343 / 9,993 observations |
+| Median observed follow-up | 950.0 days |
+
+### 4.2 Select covariates for tuning
+
+Select covariates using importance scores from an initial forest.
+
+```r
+horizon<<-365*2
+foresttype <<- "causal-survival"
+set.seed(123)
+csf_raw_key.tr <- GRF_RAW_key(Train, 1, variable_type="non-hd", hdPctTop=0.95, foresttype="causal-survival") 
+
+selected_f.idx <- csf_raw_key.tr$selected_f.idx
+
+varimp_f <- csf_raw_key.tr$varimp_f  
+
+VIplot <- GG_VI(varimp_f, 'Variable Importance for SGLT2i vs GLP1RA cohort for HFF', colnames(X) )
+
+W.hat <- csf_raw_key.tr$W.hat
+
+PSplot_allV <- GG_PS(Train, W.hat, "Propensity Score", "PS_allV")
+```
+
+**Arguments**
+
+| Argument | Value in the walkthrough | Type | Description |
+|---|---|---|---|
+| `Train` | `cbind(X, Y, D, W)` | Data frame or numeric matrix | Data containing `Y`, `D`, `W`, and the specified covariates. Column names must match those expected by the function. |
+| `variable_type` | `"non-hd"` | Character scalar | Selection mode: `non-hd` uses an importance threshold; `hd` selects the top N covariates or uses an importance quantile threshold; `hdshrink` retains covariates with positive importance and falls back to all covariates if none are selected. |
+| `hdPctTop` | `5` | Numeric scalar | Controls `hd` mode. An integer N ≥ 1 selects the top N covariates, capped at p. A value 0 ≤ q < 1 specifies the q-quantile of importance as the threshold. Supply a valid numeric value in `non-hd` mode as well. |
+| `horizon` | `730` | Numeric scalar | RMST time horizon. Use a positive, finite value within the study's chosen time range and supported by follow-up. |
+| `foresttype` | `"causal-survival"` | Character scalar | Use `causal-survival` for survival analysis. The function also accepts `causal` for the non-survival outcome branch. |
+
+`set.seed(123)` sets an integer seed for selection and subsequent tuning. Section 6.5 describes the main function’s internal seed.
+
+**Outputs**
+
+| Object or field | Type | Description |
+|---|---|---|
+| `csf_raw_key.tr` | Named list | Stores the data used in this step, variable importance, selection results, and related predictions. |
+| `varimp_f` | Numeric vector or single-column matrix | Importance scores in covariate column order. |
+| `selected_f.idx` | Integer vector | Column indices of the selected covariates in `X`, ranging from 1 to p. |
+| `VIplot` | Variable importance | A GGplot2 figure to show variable importance value |
+
+ <img src = images/VIplotno2y.jpeg width=800>
+
+**Variable selection output**
+
+The resulting `selected_f.idx` is:
+
+```text
+[1] 1  7  8  9 11 21 22 23 24 32 33 38 39 42 46 61 65 67 71 72 77 85 88 91 92 93 94 95 96 98
+```
+
+This selection retains 30 of the 99 covariates. The indices correspond to the following variables:
+
+| Column index in `X` | Variable name |
+|---|---|
+| 1 | `age` |
+| 7 | `bl_DIABCOMPLICATIONS` |
+| 8 | `bl_nodrugs` |
+| 9 | `bl_HYPERGLYCEMIA` |
+| 11 | `baselinechf` |
+| 21 | `bl_chf2` |
+| 22 | `bl_pvdnew` |
+| 23 | `bl_AF` |
+| 24 | `bl_ARRHYTHMIA` |
+| 32 | `bl_CHRLUNG` |
+| 33 | `bl_CKD` |
+| 38 | `bl_DEPRESSION` |
+| 39 | `bl_DIFFWALK` |
+| 42 | `bl_EDEMA` |
+| 46 | `bl_HYPERTENSION` |
+| 61 | `bl_RENAL` |
+| 65 | `bl_VULVULAR` |
+| 67 | `bl_AMBULANCE` |
+| 71 | `bl_METFORMIN` |
+| 72 | `bl_SAINSULIN` |
+| 77 | `bl_DPP` |
+| 85 | `bl_ASPIRIN` |
+| 88 | `bl_LOOP` |
+| 91 | `bl_HBA1C` |
+| 92 | `bl_FLUSHOT` |
+| 93 | `bl_LIPIDTEST` |
+| 94 | `bl_HOSP` |
+| 95 | `bl_HOSPDAYS` |
+| 96 | `bl_ED` |
+| 98 | `bl_outpt` |
+
+These indices are used in the next tuning step. The final subgroup rules need not use every selected covariate.
+
+### 4.3 Tune the minimum-leaf-size (MLS) for D2-D5 to ensure that the majority of the best trees from causal forests grown with these MLS have depths of 2, 3, 4, and 5, respectively.
+
+Tune one denominator for each target depth, D2–D5.Be cautious: a very small denominator can result in an excessively large min.node.size (calculated as sample size divided by the denominator).
+This may prevent iCSF from splitting and subsequently trigger an error. 
+
+```r
+D2_MLS=MinLeafSizeTune(Train, denominator=25, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D2", "#4B9CD3")
+D2_MLS$depth_mean
+D2_MLS$depth_gg
+
+D3_MLS=MinLeafSizeTune(Train, denominator=35, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D3", "#4B9CD3")
+D3_MLS$depth_mean
+D3_MLS$depth_gg
+
+D4_MLS=MinLeafSizeTune(Train, denominator=50, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D4", "#4B9CD3")
+D4_MLS$depth_mean
+D4_MLS$depth_gg
+
+D5_MLS=MinLeafSizeTune(Train, denominator=65, treeNo = 1000, iterationNo=100, split_val_round_posi=0, "D5", "#4B9CD3")
+D5_MLS$depth_mean
+D5_MLS$depth_gg
+
+Dx_fig <- cowplot::plot_grid(plotlist   = list( D2_MLS$depth_gg, D3_MLS$depth_gg, D4_MLS$depth_gg, D5_MLS$depth_gg),
+                             nrow = 2, ncol = 2, byrow = TRUE, labels = paste0("D", 2:5), label_size = 12)
+print(Dx_fig)
+```
+<img src = images/MLStuneno2yr.jpeg width=1000>
+
+**Arguments**
+
+| Argument | Value in the walkthrough | Type | Description |
+|---|---|---|---|
+| `dat` | Combined analysis data | `data.frame` | Must contain `Y`, `D`, `W`, and at least one covariate. |
+| `denominator` | denominator for selecting MLS | Positive integer | Must be large enough to avoid an excessively large min.node.size (calculated as sample size divided by the denominator). |
+| `treeNo` | `1000` | Positive integer | Number of trees in each candidate forest fitted during tuning; Larger values increase computation. |
+| `iterationNo` | `100` | Positive integer | Number of repeated forest fits for each candidate denominator; ≥ 1. These fits determine the distribution of representative tree depths. |
+| `color` | `"blue"` | Character scalar | Fill color for the depth distribution plot. Use an R-supported color name or color code. This argument does not affect candidate selection. |
+
+**Outputs**
+
+`leafsize_tuned` is a list of length four, containing results for D2, D3, D4, and D5 in that order. Each element includes:
+
+| Field | Type or range | Description |
+|---|---|---|
+| `denominator` | Positive number for this search | Selected denominator to obtain min.node.size (calculated as sample size divided by the denominator). |
+| `depth_mean` | Positive number | Mean representative tree depth for the selected candidate. |
+| `depth_gp` | Nonnegative number | Absolute difference between the mean depth and the target depth. |
+
+### 4.4 Extract the denominators for the main fit
+
+This step names the four tuning results and extracts `selected_denominator` from each one.
+
+```r
+leafsize <<- list(D5=D5_MLS$denominator, D4=D4_MLS$denominator, D3=D3_MLS$denominator, D2=D2_MLS$denominator)
+```
+**Denominator output**
+
+The four selected denominators and the corresponding node size parameters at n = 20,336 are:
+
+| Target depth | `denominator` | Calculated `min.node.size` |
+|---|---:|---:|
+| D2 | 25 | 813 |
+| D3 | 35 | 581 |
+| D4 | 50 | 407 |
+| D5 | 65 | 313 |
+
+The calculated node sizes apply to the full sample and change with training fold size.
+
+### 4.5 Fit iCSF
+
+Fit iCSF by cross-validation using the selected denominators.
+
+```r
+iCSF_fit <- iGRFCV( dat = as.data.frame(cbind(X, Y, D, W)),
+                    K = 5,
+                    treeNo = 1000,
+                    iterationNo = 100,
+                    min.split.var = 4,
+                    split_val_round_posi = 0,
+                    variable_type = "non-hd",
+                    hdPctTop = 5,
+                    time = "Y",
+                    event = "D",
+                    treatment = "W",
+                    horizon = 365*2,
+                    vars_forest = colnames(X),
+                    foresttype = "causal-survival")
+```
+
+**Data and target arguments**
+
+| Argument | Value in the walkthrough | Type | Description |
+|---|---|---|---|
+| `dat` | Combined analysis data | `data.frame` | Contains the specified time, event, treatment, and covariate columns, with one observation per row. |
+| `time` | `"Y"` | Character scalar | Name of the observed time column; must exist in `dat`. |
+| `event` | `"D"` | Character scalar | Name of the 0/1 event indicator column; must exist in `dat`. |
+| `treatment` | `"W"` | Character scalar | Name of the 0/1 treatment column; must exist in `dat`. |
+| `horizon` | `730` | Numeric scalar | Positive, finite RMST time horizon. Use the same horizon as in the preceding steps and the same unit as the observed times. |
+| `vars_forest` | `colnames(X)` | Character vector | Nonempty vector of baseline covariate names, all present in `dat`. |
+| `foresttype` | `"causal-survival"` | Character scalar | Forest type for this survival analysis workflow. |
+
+**Repeated fitting and cross-validation arguments**
+
+| Argument | Value in the walkthrough | Type | Description |
+|---|---|---|---|
+| `K` | `5` | Integer | Number of cross-validation folds. K = 5 is recommended to improve computational efficiency and make sure testing set has a reasonable sample size. |
+| `treeNo` | `1000` | Positive integer | Number of trees in each candidate forest; ≥ 1. This argument does not set the tree count for the initial forest or all other internal forests. |
+| `iterationNo` | `100` | Positive integer | Number of repeated fits for each candidate; ≥ 1. Values greater than 1 enable voting on tree structures; a value of 1 uses the single-fit branch. |
+
+**Variable selection and rule formatting arguments**
+
+| Argument | Value in the walkthrough | Type | Description |
+|---|---|---|---|
+| `min.split.var` | `4` | Integer | Target minimum number of covariates retained by `non-hd` selection within each training fold. Values from 1 to p are recommended; the target is constrained to this range internally. |
+| `variable_type` | `"non-hd"` | Character scalar | `non-hd`, `hd`, or `hdshrink`: selection by an importance threshold, a specified count or quantile, or positive importance, respectively. If `hdshrink` selects no covariates, all covariates are used. |
+| `hdPctTop` | `5` | Numeric scalar | Controls `hd` selection: an integer N ≥ 1 selects the top N covariates; a value 0 ≤ q < 1 specifies an importance quantile threshold. |
+| `split_val_round_posi` | `0` | Integer | Rounding precision for split thresholds. Usually a nonnegative integer: 0 rounds to whole numbers. Negative values round to tens, hundreds, and so on. |
+
+Each training fold selects its own covariates. `selected_f.idx` from Section 4.2 is used only for the preceding tuning step.
+
+**Outputs**
+
+`iCSF_fit` contains the final rules, candidates, three stability summaries, and plots for each fold; all fold-specific plots remain available in the returned list.
+
+**Fitted result example**
+
+The fitted object `iCSF_fit` contains the following results:
+
+| Item | Result |
+|---|---|
+| Number of cross-validation folds | 5 |
+| Candidate corresponding to the final rules | D5 |
+| Number of final subgroup rules | 4 |
+| Transformed outcome plots for the test folds | 5, one per fold |
+
+## 5. Inspect and Save Results
+
+### 5.1 Inspect the final subgroup rules
+
+Inspect the selected rule object:
+
+```r
+iCSF_fit$selectedSG_ori
+```
+
+`selectedSG_ori` is a list whose `majority` element contains the rule table. The main fields in that table are:
+
+| Field | Type | Description |
+|---|---|---|
+| `subgroupID` | Integer | Subgroup identifier used to reference the corresponding rule. The numbering does not rank subgroups by treatment benefit. |
+| `subgroup` | Character string | A condition composed of variable names, comparison operators, and logical operators. |
+
+Each row defines one subgroup rule. `>` and `<=` specify threshold comparisons; `&` requires all linked conditions to hold. Interpret thresholds using the variables' original units and coding. Check subgroup sizes, coverage, and overlap in the analysis sample.
+
+**Final subgroup decision output**
+
+The example yields four rules:
+
+| `subgroupID` | `subgroup` | Matched observations |
+|---|---|---:|
+| 1 | `bl_LOOP>0` | 4,861 |
+| 2 | `bl_outpt<=2 & bl_nodrugs<=1 & bl_LOOP<=0` | 2,848 |
+| 3 | `bl_outpt<=2 & bl_nodrugs>1 & bl_LOOP<=0` | 4,684 |
+| 4 | `bl_outpt>2 & bl_LOOP<=0 & bl_HYPERGLYCEMIA<=0` | 2,854 |
+| 5 | `bl_outpt>2 & bl_LOOP<=0 & bl_HYPERGLYCEMIA>0` | 5,089 |
+
+For example, subgroup 1 is defined by `bl_LOOP>0`. Subgroup 2-5 shares the first condition `bl_LOOP<=0` (no LOOP diuretic prescriptions). Subgroups 2 and 3 both requires `bl_LOOP<=0` and `bl_outpt<=2` but further split observations by `bl_nodrugs<=1` and `bl_nodrugs<=1` according to `bl_nodrugs`.
+
+Counts are calculated by applying the rules to the example data; they are not stored in the rule table. All 20,336 observations match exactly one rule. The rules alone do not identify which subgroup benefits most from treatment.
+
+### 5.2 Inspect candidate subgroup decisions at each depth
+
+Compare the candidate rules for D2–D5:
+
+```r
+iCSF_fit$vote_D2_subgroup.CVmajority
+iCSF_fit$vote_D3_subgroup.CVmajority
+iCSF_fit$vote_D4_subgroup.CVmajority
+iCSF_fit$vote_D5_subgroup.CVmajority
+```
+
+Each item is a candidate rule object with a `majority` rule table. Its fields are described in Section 5.1. D2–D5 identify target depth configurations; the actual number of rules depends on fitting and selection. Use `selectedSG_ori` as the final selected rule set for reporting.
+
+### 5.3 Inspect subgroup decision and their stability
+
+Inspect the three stability measures:
+
+```r
+iCSF_fit$stability_D2345_CV
+iCSF_fit$stability_D2345_vote
+iCSF_fit$stability_vote_across_CV
+```
+
+| Object | Structure and range | Description | Interpretation example |
+|---|---|---|---|
+| `stability_D2345_CV` | theoretical values from 1/K to 1 | For each candidate depth, the proportion of folds sharing an identical rule set. | With K = 5, a value of 0.6 means that one subgroup decision occurs in 3 folds; 0.2 means that all 5 folds yield different rule sets. |
+| `stability_D2345_vote` | valid values in [0, 1] | Mean within-fold tree structure stability, calculated only over folds whose subgroup decisions match the subgroup decision set selected across folds. E.g., at D2, if 3 of 5 folds' subgroup decision are the same, then the stability is the mean of the 3 stability scores of the same subgroup decisions| A value of 0.7 means that the winning structures occur with a mean proportion of 0.7 across those folds. |
+| `stability_vote_across_CV` | valid values in [0, 1] | Proportion of repeated fits yielding the winning tree structure, for each fold and candidate depth. | With 10 repeated fits, a value of 0.7 means that the structure occurs 7 times in that fold. |
+
+The four columns correspond to D2, D3, D4, and D5. The across-fold measure compares complete rules, including thresholds. The within-fold measures compare tree structures without their numeric thresholds. Higher values indicate greater agreement under the corresponding definition. Treatment effect magnitude and statistical uncertainty require separate assessment.
+
+**Stability output**
+
+The `stability_D2345_CV` yields the following summary measures:
+
+| Measure | D2 | D3 | D4 | D5 |
+|---|---:|---:|---:|---:|
+| `stability_D2345_CV` | 1 | 0.8 | 0.2 | 0.2 |
+
+Across-fold rule stability was 0.20 at both D4 and D5, suggesting that each of the five folds yielded a distinct set of subgroup rules at each depth. 
+
+The corresponding rows of `stability_vote_across_CV` are:
+
+| Fold | D2 | D3 | D4 | D5 |
+|---|---:|---:|---:|---:|
+| 1 | 0.44 | 0.14 | 0.03 | 0.01 |
+| 2 | 0.37 | 0.14 | 0.03 | 0.01 |
+| 3 | 0.38 | 0.15 | 0.02 | 0.01 |
+| 4 | 0.33 | 0.13 | 0.02 | 0.01 |
+| 5 | 0.33 | 0.13 | 0.03 | 0.01 |
+
+Deeper trees generally exhibit greater variability because they involve more splits. For example, achieving exact agreement across all five subgroup definitions at D5 is less likely than achieving agreement across both subgroup definitions at D2. Consequently, the subgroup with the largest estimated CATE may still be consistently identified across folds at D5 despite low overall rule stability.
+
+The `stability_D2345_vote` yields the following summary measures:
+| Measure | D2 | D3 | D4 | D5 |
+|---|---:|---:|---:|---:|
+| `stability_D2345_vote` | 0.37 | 0.135 | 0.03 | 0.01 |
+
+E.g., at D3, 2 different subgroup decisions were obtained from the 5 folds: 
+
+4 of 5 folds' subgroup decision are the same, subgroup decisions from fold 1, 2, 4, and 5 splits by `bl_nodrugs` and `bl_HYPERGLYCEMIA`:
+
+| `subgroupID` | `subgroup` | Matched observations |
+|---|---|---:|
+| 1 | `bl_nodrugs<=1` | 8,082 |
+| 2 | `bl_nodrugs>1 & bl_HYPERGLYCEMIA<=1` | 6,461 |
+| 3 | `bl_nodrugs>1 & bl_HYPERGLYCEMIA>1` | 5,793 |
+
+Subgroup decisions from fold 3 splits by `bl_CHRLUNG>0` and `bl_nodrugs`:
+
+| `subgroupID` | `subgroup` | Matched observations |
+|---|---|---:|
+| 1 | `bl_CHRLUNG>0` | 5,399 |
+| 2 | `bl_nodrugs<=1 & bl_CHRLUNG<=0` | 5,681 |
+| 3 | `bl_nodrugs>1 & bl_CHRLUNG<=0` | 9,256 |
+
+At D3, the stability is the mean of the 4 stability scores of the same subgroup decisions: (0.14 + 0.14 + 0.13 + 0.13)/4 = 0.135
+
+### 5.4 Inspect diagnostic plots
+
+Diagnostic plots help assess overlap, large weights, and extreme transformed outcomes. Each plot field contains one element per fold.
+
+| Field | Contents and purpose |
+|---|---|
+| `PS_distribution`, `PS_distribution_test` | Propensity score distributions for training and test folds, respectively. Use these to assess overlap between treatment arms. |
+| `IPTW_distribution`, `IPTW_distribution_test` | Treatment weight distributions for training and test folds, respectively. Inspect concentration and long tails. |
+| `Y_star_distribution`, `Y_star_distribution_test` | Transformed outcome distributions for training and test folds, respectively. Inspect extreme values and differences between arms. |
+| `time_iGRFCV` | Recording the elapsed time of the main workflow. |
+
+#### 5.4.1 Propensity score distributions
+
+```r
+GG_CV_Dx_PS(iCSF_fit, 5)
+```
+The propensity score is the estimated probability of receiving treatment `W = 1`, conditional on the covariates. The horizontal axis shows the propensity score, the vertical axis shows density, and the colors identify the two treatment arms.
+
+**Training set in row 1 and Test set in row 2**
+
+<img src = images/PS_no2yr.jpeg width=1000>
+
+The training and test plots have similar overall shapes.
+
+#### 5.4.2 Treatment weight distributions
+```r
+GG_CV_Dx_iptw(iCSF_fit, 5)
+```
+The IPTW plots show inverse probability of treatment weights on the horizontal axis, with density on the vertical axis. Larger weights give observations greater influence in a weighted analysis.
+
+**Training set in row 1 and Test set in row 2**
+
+<img src = images/IPTW_no2yr.jpeg width=1000>
+
+#### 5.4.3 Transformed outcome distributions
+
+```r
+GG_CV_Dx_Ystar(iCSF_fit, 5)
+```
+
+**Training set in row 1 and Test set in row 2**
+
+<img src = images/Ystar_no2yr.jpeg width=1500>
+
+Extreme values widen the horizontal range, especially in the training fold. Check each axis scale before comparing dispersion. The transformed outcome is not directly interpretable as follow-up time or a subgroup treatment effect; see Section 6.3 for its role.
+
+### 5.5 TOC plot for treatment effect ranking
+
+The targeting operator characteristic (TOC) curve evaluates how well a separate causal survival forest ranks observations by predicted treatment effect. This forest uses `target = "survival.probability"` with `horizon = 730`, so the effects are **survival probability differences at 730 days (2 year)**. The iCSF workflow above targets differences in survival probability (the inverse of cumulative risk difference) or restricted mean survival time (RMST).
+
+<img src = images/TOC_no2yr.jpeg width=600>
+
+| Plot element | Interpretation |
+|---|---|
+| Horizontal axis, q | Fraction of observations included when ranked from highest to lowest predicted treatment effect. For example, q = 0.2 denotes the top 20% of the ranking, not the observed proportion receiving treatment. |
+| Vertical axis, TOC | Average treatment effect among the top-ranked fraction q minus the overall average treatment effect, here on the survival probability difference scale. |
+| Solid curve | TOC point estimates. Values above 0 indicate a higher estimated average effect in the top-ranked group than in the full population. |
+| Two dashed curves | 95% confidence limits for the TOC estimates. |
+| Horizontal zero line | Equal average effects in the ranked group and the full population. At q = 1, the group includes everyone, so TOC equals 0. |
+
+The curve is positive near the top of the ranking, approaching 0 as more observations are included. Confidence limits span zero at several points; the plot alone does not establish statistically significant treatment effect heterogeneity overall. It does not estimate RMST effects for the four subgroups in Section 5.1. (https://grf-labs.github.io/grf/reference/causal_survival_forest.html). 
+
+### 5.6 Save the fitted results
+
+Save the fitted object to an R data file:
+
+```r
+saveRDS(iCSF_fit,  file = paste0("iCSF_", K,"_",treeNo, "_", iterationNo, ".rds") )
+```
+
+| Argument | Type | Description |
+|---|---|---|
+| `iCSF_fit` | Existing R object | The named list returned by the fit, including rules, stability measures, and diagnostics. |
+| `file` | Character scalar | Output filename or path. The directory must exist and be writable. This example saves to the current working directory. |
+
+This creates `iCSF_hte_fit.Rdata`, overwriting any existing file at that path. Only `iCSF_fit` is saved; `X`, `Y`, `D`, `W`, and `leafsize_tuned` are not saved as separate objects.
+
+### 5.7 Load saved results
+
+Load the saved objects into the R session:
+
+```r
+variable_name <- paste0("iCSF_", K,"_",treeNo, "_", iterationNo)
+file_name <- paste0(variable_name, ".rds")
+assign(variable_name, readRDS(file_name))
+```
+
+Specify the path to an existing file; this example reads from the current working directory. Loading the file from Section 5.6 restores `iCSF_fit` for inspection, replacing any object with the same name in the session.
