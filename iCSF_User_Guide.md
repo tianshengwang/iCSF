@@ -411,7 +411,7 @@ iCSF_fit <- iGRFCV( dat = as.data.frame(cbind(X, Y, D, W)),
 
 | Argument | Value in the walkthrough | Type | Description |
 |---|---|---|---|
-| `K` | `5` | Integer | Number of cross-validation folds. Use 2 ≤ K ≤ n and ensure that each training fold supports fitting a survival forest with observations from both treatment arms. |
+| `K` | `5` | Integer | Number of cross-validation folds. K = 5 is recommended to improve computational efficiency and make sure testing set has a reasonable sample size. |
 | `treeNo` | `1000` | Positive integer | Number of trees in each candidate forest; ≥ 1. This argument does not set the tree count for the initial forest or all other internal forests. |
 | `iterationNo` | `100` | Positive integer | Number of repeated fits for each candidate; ≥ 1. Values greater than 1 enable voting on tree structures; a value of 1 uses the single-fit branch. |
 
@@ -605,7 +605,7 @@ Extreme values widen the horizontal range, especially in the training fold. Chec
 
 ### 5.5 TOC plot for treatment effect ranking
 
-The targeting operator characteristic (TOC) curve evaluates how well a separate causal survival forest ranks observations by predicted treatment effect. This forest uses `target = "survival.probability"` with `horizon = 60`, so the effects are **survival probability differences at 60 months**. The iCSF workflow above targets RMST differences.
+The targeting operator characteristic (TOC) curve evaluates how well a separate causal survival forest ranks observations by predicted treatment effect. This forest uses `target = "survival.probability"` with `horizon = 730`, so the effects are **survival probability differences at 730 days (2 year)**. The iCSF workflow above targets differences in survival probability (the inverse of cumulative risk difference) or restricted mean survival time (RMST).
 
 ![TOC curve for observations ranked by decreasing predicted treatment effect, with 95% confidence limits](assets/guide/TOC_plot.png)
 
@@ -624,10 +624,7 @@ The curve is positive near the top of the ranking, approaching 0 as more observa
 Save the fitted object to an R data file:
 
 ```r
-save(
-  iCSF_fit,
-  file = "iCSF_hte_fit.Rdata"
-)
+saveRDS(iCSF_fit,  file = paste0("iCSF_", K,"_",treeNo, "_", iterationNo, ".rds") )
 ```
 
 | Argument | Type | Description |
@@ -642,7 +639,9 @@ This creates `iCSF_hte_fit.Rdata`, overwriting any existing file at that path. O
 Load the saved objects into the R session:
 
 ```r
-load("iCSF_hte_fit.Rdata")
+variable_name <- paste0("iCSF_", K,"_",treeNo, "_", iterationNo)
+file_name <- paste0(variable_name, ".rds")
+assign(variable_name, readRDS(file_name))
 ```
 
 Specify the path to an existing file; this example reads from the current working directory. Loading the file from Section 5.6 restores `iCSF_fit` for inspection, replacing any object with the same name in the session.
@@ -653,7 +652,7 @@ Specify the path to an existing file; this example reads from the current workin
 
 RMST is the mean survival time restricted to a specified horizon, calculated as the area under the survival curve up to that time. The treatment-minus-control RMST difference has the same unit as `Y`.
 
-For example, `horizon = 60` with time measured in months compares restricted mean survival over the first 60 months. For an adverse event outcome, a positive treatment-minus-control difference generally indicates longer event-free survival in the treatment arm. Interpretation depends on the event definition and treatment coding.
+For example, `horizon = 730` with time measured in days compares restricted mean survival over the first 730 days. For an adverse event outcome, a positive treatment-minus-control difference generally indicates longer event-free survival in the treatment arm. Interpretation depends on the event definition and treatment coding.
 
 ### 6.2 Target depth, minimum node size, and the denominator
 
